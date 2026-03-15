@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Calculateur de rendement pour assurance basée sur actions avec observations trimestrielles">
+    <meta name="author" content="Votre Nom">
+    <title>Calculateur de Rendement - Assurance Actions</title>
+    
+    <!-- Styles CSS -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Container Principal -->
+    <div class="container">
+        
+        <!-- En-tête -->
+        <div class="header">
+            <h1>📊 Calculateur de Rendement</h1>
+            <p>Assurance basée sur actions avec observations trimestrielles</p>
+        </div>
+
+        <!-- Contenu Principal -->
+        <div class="content">
+            
+            <!-- Message d'erreur -->
+            <div class="error" id="error"></div>
+
+            <!-- Onglets des actions -->
+            <div class="actions-tabs" id="actions-tabs">
+                <!-- Les onglets seront ajoutés dynamiquement via JavaScript -->
+            </div>
+
+            <!-- Contenus des actions -->
+            <div id="actions-content">
+                <!-- Les contenus seront ajoutés dynamiquement via JavaScript -->
+            </div>
+
+            <!-- Bouton de calcul global -->
+            <button class="btn-calculate" onclick="calculateAll()">
+                Calculer tous les rendements
+            </button>
+
+            <!-- Résultats -->
+            <div class="results" id="results">
+                
+                <!-- Résumé du portefeuille -->
+                <div class="portfolio-summary" id="portfolio-summary" style="display: none;">
+                    <h3>📈 Rendement Global du Portefeuille</h3>
+                    <div class="portfolio-stats">
+                        <div class="portfolio-stat">
+                            <div class="label">Rendement Moyen</div>
+                            <div class="value" id="portfolio-avg-return">0%</div>
+                        </div>
+                        <div class="portfolio-stat">
+                            <div class="label">Nombre d'Actions</div>
+                            <div class="value" id="portfolio-action-count">0</div>
+                        </div>
+                        <div class="portfolio-stat">
+                            <div class="label">Total Observations</div>
+                            <div class="value" id="portfolio-obs-count">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Titre de la section résultats -->
+                <div class="section-title">Résultats par Action</div>
+                
+                <!-- Conteneur des résultats détaillés -->
+                <div id="all-results-container">
+                    <!-- Les résultats de chaque action seront ajoutés ici via JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script JavaScript -->
+    <script src="app.js"></script>
+</body>
+</html>
