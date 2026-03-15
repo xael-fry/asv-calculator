@@ -136,6 +136,72 @@
             border-color: #667eea;
         }
 
+        .symbol-input-group {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .btn-fetch {
+            background: #51cf66;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+
+        .btn-fetch:hover {
+            background: #40c057;
+        }
+
+        .btn-fetch:disabled {
+            background: #adb5bd;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .info-box {
+            background: #e7f5ff;
+            border-left: 4px solid #339af0;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            color: #1864ab;
+        }
+
+        .success-message {
+            background: #d3f9d8;
+            border-left: 4px solid #51cf66;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            color: #2b8a3e;
+            display: none;
+        }
+
+        .success-message.show {
+            display: block;
+        }
+
         .section {
             margin-bottom: 30px;
         }
@@ -554,6 +620,37 @@
                 </div>
 
                 <div class="section">
+                    <div class="section-title">Symbole boursier</div>
+                    <div class="info-box">
+                        💡 <strong>3 façons de remplir les prix :</strong><br>
+                        1️⃣ <strong>Automatique (API)</strong> : Entrez le symbole (ex: AAPL, IBM) et cliquez sur "Récupérer" - Limité à certains symboles<br>
+                        2️⃣ <strong>Import CSV</strong> : Téléchargez vos données depuis Yahoo Finance ou Google Finance et importez<br>
+                        3️⃣ <strong>Manuel</strong> : Saisissez directement les prix dans les champs ci-dessous<br><br>
+                        📝 <strong>Pour obtenir un CSV</strong> : Allez sur <a href="https://finance.yahoo.com" target="_blank">finance.yahoo.com</a>, 
+                        cherchez votre action, onglet "Données historiques", téléchargez le CSV
+                    </div>
+                    <div class="symbol-input-group">
+                        <input type="text" class="action-name-input" id="symbol-${actionId}" 
+                               value="" 
+                               placeholder="Ex: AAPL, MSFT, GOOGL"
+                               style="margin: 0;">
+                        <button class="btn-fetch" id="fetch-btn-${actionId}" onclick="fetchStockPrices('${actionId}')">
+                            🔄 Récupérer les prix
+                        </button>
+                    </div>
+                    <div style="text-align: center; margin: 10px 0; color: #666;">ou</div>
+                    <div>
+                        <label for="csv-upload-${actionId}" class="btn-fetch" style="display: inline-block; text-align: center; cursor: pointer;">
+                            📁 Importer un CSV
+                        </label>
+                        <input type="file" id="csv-upload-${actionId}" accept=".csv" 
+                               style="display: none;" 
+                               onchange="importCSV('${actionId}', event)">
+                    </div>
+                    <div class="success-message" id="success-${actionId}"></div>
+                </div>
+
+                <div class="section">
                     <div class="section-title">Prix d'achat initial</div>
                     <div class="input-group">
                         <label for="initial-price-${actionId}">Prix d'achat de départ (€)</label>
@@ -664,6 +761,297 @@
             setTimeout(() => {
                 errorDiv.classList.remove('show');
             }, 5000);
+        }
+
+        function showSuccess(actionId, message) {
+            const successDiv = document.getElementById(`success-${actionId}`);
+            successDiv.textContent = message;
+            successDiv.classList.add('show');
+            setTimeout(() => {
+                successDiv.classList.remove('show');
+            }, 5000);
+        }
+
+        async function fetchStockPrices(actionId) {
+            const symbolInput = document.getElementById(`symbol-${actionId}`);
+            const symbol = symbolInput.value.trim().toUpperCase();
+            
+            if (!symbol) {
+                showError('⚠️ Veuillez entrer un symbole boursier');
+                return;
+            }
+
+            const action = actions[actionId];
+            if (action.observations.length === 0) {
+                showError('⚠️ Veuillez d\'abord ajouter des dates d\'observation');
+                return;
+            }
+
+            // Désactiver le bouton et afficher le chargement
+            const fetchBtn = document.getElementById(`fetch-btn-${actionId}`);
+            const originalText = fetchBtn.innerHTML;
+            fetchBtn.disabled = true;
+            fetchBtn.innerHTML = '<span class="loading"></span> Récupération...';
+
+            try {
+                // Récupérer les dates à observer
+                const datesToFetch = [];
+                action.observations.forEach(obsId => {
+                    const dateInput = document.getElementById(`date-${obsId}`);
+                    if (dateInput && dateInput.value) {
+                        datesToFetch.push({
+                            obsId: obsId,
+                            date: dateInput.value
+                        });
+                    }
+                });
+
+                let successCount = 0;
+                let errorCount = 0;
+
+                // Récupérer les prix pour chaque date
+                for (const item of datesToFetch) {
+                    try {
+                        const price = await fetchStockPriceForDate(symbol, item.date);
+                        
+                        if (price) {
+                            const priceInput = document.getElementById(`price-${item.obsId}`);
+                            if (priceInput) {
+                                priceInput.value = price.toFixed(2);
+                                successCount++;
+                            }
+                        } else {
+                            errorCount++;
+                        }
+                        
+                        // Petite pause pour éviter de surcharger l'API
+                        await new Promise(resolve => setTimeout(resolve, 500));
+                        
+                    } catch (error) {
+                        console.error(`Erreur pour ${item.date}:`, error);
+                        errorCount++;
+                    }
+                }
+
+                // Afficher le résultat
+                if (successCount > 0) {
+                    showSuccess(actionId, `✅ ${successCount} prix récupéré${successCount > 1 ? 's' : ''} avec succès !`);
+                }
+                
+                if (errorCount > 0) {
+                    showError(`⚠️ ${errorCount} prix non disponible${errorCount > 1 ? 's' : ''} - vérifiez les dates ou le symbole`);
+                }
+
+            } catch (error) {
+                console.error('Erreur:', error);
+                showError('❌ Erreur lors de la récupération des données. Vérifiez le symbole et réessayez.');
+            } finally {
+                // Réactiver le bouton
+                fetchBtn.disabled = false;
+                fetchBtn.innerHTML = originalText;
+            }
+        }
+
+        async function fetchStockPriceForDate(symbol, date) {
+            // Utiliser Alpha Vantage API (gratuit, 25 requêtes/jour)
+            // Clé API demo (limitée) - pour production, obtenez votre propre clé sur alphavantage.co
+            const API_KEY = 'demo'; // Clé démo - fonctionne pour certains symboles comme IBM
+            
+            try {
+                // Format de date YYYY-MM-DD
+                const targetDate = new Date(date);
+                
+                // Utiliser TIME_SERIES_DAILY
+                const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${symbol}&apikey=${API_KEY}&outputsize=full`;
+                
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    console.error('Erreur HTTP:', response.status);
+                    return null;
+                }
+                
+                const data = await response.json();
+                
+                // Vérifier s'il y a une erreur ou limite atteinte
+                if (data['Error Message']) {
+                    console.error('Erreur API:', data['Error Message']);
+                    return null;
+                }
+                
+                if (data['Note']) {
+                    // Limite de l'API atteinte
+                    console.warn('Limite API atteinte:', data['Note']);
+                    return null;
+                }
+                
+                const timeSeries = data['Time Series (Daily)'];
+                
+                if (!timeSeries) {
+                    console.error('Pas de données disponibles');
+                    return null;
+                }
+                
+                // Chercher le prix pour la date exacte ou la plus proche
+                const dateStr = date; // Format YYYY-MM-DD
+                
+                // Essayer la date exacte d'abord
+                if (timeSeries[dateStr]) {
+                    const closePrice = parseFloat(timeSeries[dateStr]['4. close']);
+                    return closePrice;
+                }
+                
+                // Sinon, chercher la date la plus proche (cas des week-ends/jours fériés)
+                const dates = Object.keys(timeSeries).sort().reverse();
+                const targetTimestamp = targetDate.getTime();
+                
+                let closestDate = null;
+                let minDiff = Infinity;
+                
+                for (const d of dates) {
+                    const currentDate = new Date(d);
+                    const diff = Math.abs(currentDate.getTime() - targetTimestamp);
+                    
+                    // Ne prendre que les dates proches (max 7 jours)
+                    if (diff < 7 * 24 * 60 * 60 * 1000 && diff < minDiff) {
+                        minDiff = diff;
+                        closestDate = d;
+                    }
+                }
+                
+                if (closestDate && timeSeries[closestDate]) {
+                    const closePrice = parseFloat(timeSeries[closestDate]['4. close']);
+                    console.log(`Date demandée: ${dateStr}, date trouvée: ${closestDate}`);
+                    return closePrice;
+                }
+                
+                return null;
+                
+            } catch (error) {
+                console.error(`Erreur pour ${symbol} à ${date}:`, error);
+                
+                // Fallback: utiliser une API alternative (Polygon.io via leur endpoint gratuit)
+                try {
+                    return await fetchFromPolygonAPI(symbol, date);
+                } catch (e) {
+                    console.error('Fallback API échoué:', e);
+                    return null;
+                }
+            }
+        }
+
+        async function fetchFromPolygonAPI(symbol, date) {
+            // Alternative gratuite sans clé API (limitée)
+            try {
+                const url = `https://api.polygon.io/v1/open-close/${symbol}/${date}?adjusted=true&apiKey=demo`;
+                
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    return null;
+                }
+                
+                const data = await response.json();
+                
+                if (data.close) {
+                    return data.close;
+                }
+                
+                return null;
+            } catch (error) {
+                console.error('Polygon API error:', error);
+                return null;
+            }
+        }
+
+        // Fonction alternative utilisant une approche différente
+        async function fetchStockPricesAlternative(actionId) {
+            const symbolInput = document.getElementById(`symbol-${actionId}`);
+            const symbol = symbolInput.value.trim().toUpperCase();
+            
+            if (!symbol) {
+                showError('⚠️ Veuillez entrer un symbole boursier');
+                return;
+            }
+
+            showError('💡 Astuce: Pour éviter les limitations API, vous pouvez aussi saisir les prix manuellement ou utiliser un fichier CSV.');
+        }
+
+        function importCSV(actionId, event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const text = e.target.result;
+                    const lines = text.split('\n');
+                    
+                    // Format attendu: Date,Prix ou Date;Prix
+                    // Ex: 2024-03-15,150.25
+                    let successCount = 0;
+                    
+                    for (let i = 1; i < lines.length; i++) { // Sauter la première ligne (header)
+                        const line = lines[i].trim();
+                        if (!line) continue;
+                        
+                        const parts = line.split(/[,;]/);
+                        if (parts.length >= 2) {
+                            const date = parts[0].trim();
+                            const price = parseFloat(parts[1].trim());
+                            
+                            if (date && !isNaN(price)) {
+                                // Chercher l'observation correspondante
+                                const action = actions[actionId];
+                                for (const obsId of action.observations) {
+                                    const dateInput = document.getElementById(`date-${obsId}`);
+                                    if (dateInput && dateInput.value === date) {
+                                        const priceInput = document.getElementById(`price-${obsId}`);
+                                        if (priceInput) {
+                                            priceInput.value = price.toFixed(2);
+                                            successCount++;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (successCount > 0) {
+                        showSuccess(actionId, `✅ ${successCount} prix importé${successCount > 1 ? 's' : ''} avec succès !`);
+                    } else {
+                        showError('⚠️ Aucune correspondance trouvée. Vérifiez le format du CSV (Date,Prix)');
+                    }
+                    
+                } catch (error) {
+                    console.error('Erreur import CSV:', error);
+                    showError('❌ Erreur lors de la lecture du fichier CSV');
+                }
+            };
+            
+            reader.readAsText(file);
+        }
+
+        function downloadCSVTemplate(actionId) {
+            const action = actions[actionId];
+            
+            let csv = 'Date,Prix\n';
+            
+            action.observations.forEach(obsId => {
+                const dateInput = document.getElementById(`date-${obsId}`);
+                if (dateInput && dateInput.value) {
+                    csv += `${dateInput.value},\n`;
+                }
+            });
+            
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `template_${action.name.replace(/\s/g, '_')}.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
         }
 
         function calculateAll() {
