@@ -37,6 +37,28 @@
         <span>Données en temps réel</span>
         <span id="clock" style="color:var(--white)">--:--:--</span>
         <span id="today-date" style="color:var(--slate-light)"></span>
+        <span id="saved-badge" style="
+          color:var(--green);
+          font-size:10px;
+          letter-spacing:0.08em;
+          opacity:0;
+          transition:opacity 0.4s ease;
+        ">✓ Sauvegardé</span>
+        <button onclick="resetPortfolio()" style="
+          background:transparent;
+          border:1px solid rgba(232,69,69,0.4);
+          color:rgba(232,69,69,0.7);
+          padding:3px 10px;
+          border-radius:4px;
+          font-family:'DM Mono',monospace;
+          font-size:10px;
+          letter-spacing:0.06em;
+          cursor:pointer;
+          transition:all 0.2s;
+        " onmouseover="this.style.borderColor='var(--red)';this.style.color='var(--red)'"
+           onmouseout="this.style.borderColor='rgba(232,69,69,0.4)';this.style.color='rgba(232,69,69,0.7)'">
+          ↺ Reset
+        </button>
       </div>
     </div>
 
