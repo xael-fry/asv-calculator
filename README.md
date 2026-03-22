@@ -123,17 +123,29 @@ const API_KEY = 'demo'; // Remplacez par votre clé
 
 ### Symboles Boursiers
 
-**Actions US :**
+**Actions US (USD - $) :**
 - Apple: `AAPL`
 - Microsoft: `MSFT`
 - Google: `GOOGL`
 - Amazon: `AMZN`
 - Tesla: `TSLA`
+- Meta: `META`
+- NVIDIA: `NVDA`
 
-**Actions Françaises :**
+**Actions françaises (EUR - €) - Ajouter .PA :**
 - LVMH: `MC.PA`
-- Total: `TTE.PA`
+- TotalEnergies: `TTE.PA`
 - L'Oréal: `OR.PA`
+- Hermès: `RMS.PA`
+- Air Liquide: `AI.PA`
+- Sanofi: `SAN.PA`
+- BNP Paribas: `BNP.PA`
+
+**Gestion Multi-Devises :**
+- 🇺🇸 Marché US : Prix en USD ($)
+- 🇫🇷 Marché Paris : Prix en EUR (€)
+- Les calculs de rendement sont effectués dans la devise du marché
+- Chaque action peut avoir son propre marché/devise
 
 ## 🎨 Personnalisation
 
