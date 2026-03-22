@@ -46,7 +46,7 @@ const DEFAULT_PRODUCTS = [
       { label:"P&L latent",       value:"+3.2%",      cls:"green" },
       { label:"Jours restants",   value:"1646 j",     cls:""      },
       { label:"Proch. coupon",    value:"08/04/2026", cls:""      },
-      { label:"Montant investit", value:"248 000 €",  cls:""      },
+      { label:"Montant investit", value:"248 000 €",  cls:"", _raw:248000 },
       { label:"Valeur actuelle",  value:"255 936 €",  cls:"green" }
     ]
   },
@@ -75,7 +75,7 @@ const DEFAULT_PRODUCTS = [
       { label:"P&L latent",       value:"+1.8%",      cls:"green" },
       { label:"Jours restants",   value:"2181 j",     cls:""      },
       { label:"Proch. coupon",    value:"01/04/2026", cls:""      },
-      { label:"Montant investit", value:"100 000 €",  cls:""      },
+      { label:"Montant investit", value:"100 000 €",  cls:"", _raw:100000 },
       { label:"Valeur actuelle",  value:"101 800 €",  cls:"green" }
     ]
   },
@@ -106,7 +106,7 @@ const DEFAULT_PRODUCTS = [
       { label:"P&L latent",       value:"-3.5%",      cls:"red"  },
       { label:"Jours restants",   value:"1756 j",     cls:""     },
       { label:"Proch. coupon",    value:"27/04/2026", cls:""     },
-      { label:"Montant investit", value:"150 000 $",  cls:""     },
+      { label:"Montant investit", value:"150 000 $",  cls:"", _raw:150000 },
       { label:"Valeur actuelle",  value:"144 750 $",  cls:"red"  }
     ]
   }
@@ -408,21 +408,70 @@ function buildChrono(product) {
 // ── STATS / KPI ──────────────────────────────────────────────
 function buildStats(product) {
   document.getElementById('statsRow').innerHTML = product.stats.map(s => {
-    // Special rendering for "Rendement actuel": show obs count sub-label and detail tooltip
+
+    // ── Rendement actuel: show obs count detail
     if (s.label === 'Rendement actuel' && s._obsCount) {
-      const sub = s._obsCount + ' date' + (s._obsCount > 1 ? 's' : '') + ' observee' + (s._obsCount > 1 ? 's' : '');
-      const tip = s._detail ? s._detail.replace(/\|/g, '') : '';
+      const sub = s._obsCount + ' date' + (s._obsCount > 1 ? 's' : '') + ' observée' + (s._obsCount > 1 ? 's' : '');
+      const tip = s._detail ? s._detail.replace(/\|/g, '\n') : '';
       return `<div class="stat-box" title="${tip}" style="cursor:default">
         <div class="stat-box-label">${s.label}</div>
-        <div class="stat-box-value ${s.cls||''}">${s.value}</div>
+        <div class="stat-box-value ${s.cls || ''}">${s.value}</div>
         <div style="font-size:9px;font-family:'DM Mono',monospace;color:var(--slate);margin-top:3px">${sub} · moy. des moy.</div>
       </div>`;
     }
+
+    // ── Montant investit: editable inline (double-click)
+    if (s.label === 'Montant investit') {
+      const raw = s._raw || 0;
+      return `<div class="stat-box" id="stat-montant-box" style="cursor:pointer" title="Double-clic pour modifier">
+        <div class="stat-box-label">${s.label}
+          <span style="float:right;font-size:9px;color:var(--teal-bright);font-family:'DM Mono',monospace;opacity:0.7">✎</span>
+        </div>
+        <div class="stat-box-value" id="stat-montant-display">${s.value}</div>
+        <div style="font-size:9px;font-family:'DM Mono',monospace;color:var(--slate);margin-top:3px">Double-clic pour modifier</div>
+        <form id="stat-montant-form" style="display:none;margin-top:6px" onsubmit="saveMontant(event)">
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="stat-montant-input" type="number" min="0" step="1"
+              value="${raw}"
+              style="background:var(--bg);border:1px solid var(--teal-bright);color:var(--white);padding:4px 8px;border-radius:4px;font-family:'DM Mono',monospace;font-size:13px;width:130px;outline:none"
+              onkeydown="if(event.key==='Escape')cancelMontant()">
+            <button type="submit" style="background:var(--teal-bright);color:var(--navy);border:none;padding:4px 10px;border-radius:4px;font-family:'DM Mono',monospace;font-size:11px;cursor:pointer;font-weight:700">✓</button>
+            <button type="button" onclick="cancelMontant()" style="background:transparent;border:1px solid var(--border);color:var(--slate);padding:4px 8px;border-radius:4px;font-family:'DM Mono',monospace;font-size:11px;cursor:pointer">✕</button>
+          </div>
+        </form>
+      </div>`;
+    }
+
+    // ── Valeur actuelle: show P&L absolute amount as sub-label
+    if (s.label === 'Valeur actuelle') {
+      const montantRow = product.stats.find(x => x.label === 'Montant investit');
+      const raw  = s._raw  || 0;
+      const mRaw = montantRow && montantRow._raw ? montantRow._raw : 0;
+      const pnlAbs = raw - mRaw;
+      const currency = product.currency || 'EUR';
+      const symbol   = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : currency === 'CHF' ? 'CHF ' : '€';
+      const sub = mRaw > 0
+        ? `<div style="font-size:9px;font-family:'DM Mono',monospace;color:${pnlAbs >= 0 ? 'var(--green)' : 'var(--red)'};margin-top:3px">
+             P&L : ${pnlAbs >= 0 ? '+' : ''}${pnlAbs.toLocaleString('fr-FR', {maximumFractionDigits:0})} ${symbol}
+           </div>`
+        : '';
+      return `<div class="stat-box">
+        <div class="stat-box-label">${s.label}</div>
+        <div class="stat-box-value ${s.cls || ''}">${s.value}</div>
+        ${sub}
+      </div>`;
+    }
+
+    // ── Default
     return `<div class="stat-box">
       <div class="stat-box-label">${s.label}</div>
-      <div class="stat-box-value ${s.cls||''}">${s.value}</div>
+      <div class="stat-box-value ${s.cls || ''}">${s.value}</div>
     </div>`;
   }).join('');
+
+  // Bind double-click on montant box after render
+  const box = document.getElementById('stat-montant-box');
+  if (box) box.addEventListener('dblclick', openMontantEdit);
 }
 
 function updateKPIs(p) {
@@ -473,18 +522,49 @@ function renderAll() {
  */
 function _applyRendementActuel(product) {
   const { value, obsCount, detail } = computeRendementActuel(product);
-  const statRow = product.stats.find(s => s.label === "Rendement actuel");
-  if (!statRow) return;
-  if (value === null) {
-    statRow.value = product.coupon + "%";
-    statRow.cls   = "gold";
-    return;
+  const statRow    = product.stats.find(s => s.label === "Rendement actuel");
+  const montantRow = product.stats.find(s => s.label === "Montant investit");
+  const valeurRow  = product.stats.find(s => s.label === "Valeur actuelle");
+
+  // ── Rendement actuel ──
+  let rendPct = null;
+  if (statRow) {
+    if (value === null) {
+      statRow.value = product.coupon + "%";
+      statRow.cls   = "gold";
+      rendPct       = product.coupon;
+    } else {
+      const sign    = value >= 0 ? "+" : "";
+      statRow.value = sign + value.toFixed(2) + "%";
+      statRow.cls   = value >= 0 ? "green" : "red";
+      statRow._detail   = detail;
+      statRow._obsCount = obsCount;
+      rendPct           = value;
+    }
   }
-  const sign = value >= 0 ? "+" : "";
-  statRow.value      = sign + value.toFixed(2) + "%";
-  statRow.cls        = value >= 0 ? "green" : "red";
-  statRow._detail    = detail;
-  statRow._obsCount  = obsCount;
+
+  // ── Valeur actuelle = montant × (1 + rendement%) ──
+  if (montantRow && valeurRow && rendPct !== null) {
+    const rawMontant = montantRow._raw;
+    if (rawMontant && !isNaN(rawMontant) && rawMontant > 0) {
+      const rawValeur = rawMontant * (1 + rendPct / 100);
+      const currency  = product.currency || "€";
+      const symbol    = currency === "USD" ? "$" : currency === "GBP" ? "£" : currency === "CHF" ? "CHF " : "€";
+      const fmt       = v => v.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+      valeurRow.value = fmt(rawValeur) + " " + symbol;
+      valeurRow._raw  = rawValeur;
+      const pnl       = rawValeur - rawMontant;
+      valeurRow.cls   = pnl >= 0 ? "green" : "red";
+      // Also update P&L
+      const plRow = product.stats.find(s => s.label === "P&L latent");
+      if (plRow) {
+        const plPct = (pnl / rawMontant) * 100;
+        plRow.value = (plPct >= 0 ? "+" : "") + plPct.toFixed(2) + "%";
+        plRow.cls   = plPct >= 0 ? "green" : "red";
+        plRow._rawAbs = pnl;
+      }
+    }
+  }
 }
 function setPeriod(p, btn) {
   currentPeriod = p;
@@ -521,7 +601,7 @@ function addProduct() {
     stats:[
       {label:"Rendement actuel",value:coupon+'%',cls:"gold"},{label:"P&L latent",value:"0.00%",cls:""},
       {label:"Jours restants",value:"—",cls:""},{label:"Proch. coupon",value:"—",cls:""},
-      {label:"Montant investit",value:"—",cls:""},{label:"Valeur actuelle",value:"—",cls:""}
+      {label:"Montant investit",value:"—",cls:"",_raw:0},{label:"Valeur actuelle",value:"—",cls:""}
     ]
   };
   const qtrMs=freq==='Trimestrielle'?3:freq==='Semestrielle'?6:freq==='Mensuelle'?1:12;
@@ -887,6 +967,54 @@ function saveChronoEditor() {
   renderAll();
 }
 
+// ── MONTANT INVESTIT — inline editor ────────────────────────
+
+/** Open the inline montant editor */
+function openMontantEdit(e) {
+  e && e.stopPropagation();
+  const form    = document.getElementById('stat-montant-form');
+  const display = document.getElementById('stat-montant-display');
+  if (!form || !display) return;
+  display.style.display = 'none';
+  form.style.display    = 'block';
+  const input = document.getElementById('stat-montant-input');
+  if (input) { input.focus(); input.select(); }
+}
+
+/** Save the new montant, recalculate valeur actuelle, persist */
+function saveMontant(event) {
+  event.preventDefault();
+  const input = document.getElementById('stat-montant-input');
+  const val   = parseFloat(input.value);
+  if (isNaN(val) || val < 0) { cancelMontant(); return; }
+
+  const montantRow = currentProduct.stats.find(s => s.label === 'Montant investit');
+  if (!montantRow) return;
+
+  const currency = currentProduct.currency || 'EUR';
+  const symbol   = currency === 'USD' ? '$' : currency === 'GBP' ? '£' : currency === 'CHF' ? 'CHF' : '€';
+  montantRow._raw   = val;
+  montantRow.value  = val.toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' ' + symbol;
+
+  // Persist + recalc
+  const idx = PRODUCTS.findIndex(p => p.id === currentProduct.id);
+  if (idx !== -1) PRODUCTS[idx] = currentProduct;
+  Storage.saveProducts(PRODUCTS);
+  showSavedBadge();
+
+  // Re-apply rendement to recalculate valeur actuelle
+  _applyRendementActuel(currentProduct);
+  buildStats(currentProduct);
+}
+
+/** Cancel edit, restore display */
+function cancelMontant() {
+  const form    = document.getElementById('stat-montant-form');
+  const display = document.getElementById('stat-montant-display');
+  if (form)    form.style.display    = 'none';
+  if (display) display.style.display = '';
+}
+
 // ── NAV / MISC ───────────────────────────────────────────────
 function setTab(el) { document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active')); el.classList.add('active'); }
 function toggleWorstOf(btn) { btn.classList.toggle('active'); Storage.saveWorstOf(btn.classList.contains('active')); }
@@ -900,7 +1028,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // 1. Load / seed
   const stored = Storage.loadProducts();
   if (stored && stored.length > 0) {
-    stored.forEach(p => p.underlyings.forEach(u => { if (!u.obsPrices) u.obsPrices = {}; }));
+    stored.forEach(p => {
+      p.underlyings.forEach(u => { if (!u.obsPrices) u.obsPrices = {}; });
+      // Migrate: ensure _raw exists on "Montant investit" (parse from string if needed)
+      const mRow = p.stats && p.stats.find(s => s.label === 'Montant investit');
+      if (mRow && (mRow._raw === undefined || isNaN(mRow._raw))) {
+        // Try to extract numeric value from string like "248 000 €" or "150 000 $"
+        const cleaned = (mRow.value || '').replace(/[^0-9.,]/g, '').replace(/\s/g, '').replace(',', '.');
+        const parsed  = parseFloat(cleaned);
+        mRow._raw = !isNaN(parsed) ? parsed : 0;
+      }
+    });
     PRODUCTS = stored;
   } else {
     PRODUCTS = DEFAULT_PRODUCTS;
