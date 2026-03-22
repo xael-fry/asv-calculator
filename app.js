@@ -199,6 +199,55 @@ function recomputeUnderlying(u) {
 }
 
 /**
+ * Calcule le "Rendement actuel" comme la moyenne des performances moyennes
+ * de chaque date d'observation ayant des prix renseignés.
+ *
+ * Algorithme :
+ *   Pour chaque date d'obs qui a au moins un prix renseigné :
+ *     perf_date = moyenne des (px_i / initLvl_i − 1) pour les sous-jacents
+ *                 ayant un prix à cette date
+ *   Rendement actuel = moyenne(perf_date) × 100  [en %]
+ *
+ * @param {Object} product
+ * @returns {{ value: number|null, obsCount: number, detail: string }}
+ */
+function computeRendementActuel(product) {
+  const chrono      = product.chronology  || [];
+  const underlyings = product.underlyings || [];
+
+  // Dates d'obs ayant au moins un prix renseigné
+  const obsDates = chrono.map(r => r.obs).filter(date =>
+    underlyings.some(u => {
+      const px = (u.obsPrices || {})[date];
+      return px !== undefined && px !== '' && !isNaN(px) && Number(px) > 0;
+    })
+  );
+
+  if (obsDates.length === 0) return { value: null, obsCount: 0, detail: '—' };
+
+  // Pour chaque date : moyenne des perfs des sous-jacents qui ont un prix
+  const perfPerDate = obsDates.map(date => {
+    const perfs = underlyings
+      .map(u => {
+        const px = Number((u.obsPrices || {})[date]);
+        if (!px || isNaN(px) || px <= 0) return null;
+        return (px / u.initLvl - 1) * 100;
+      })
+      .filter(p => p !== null);
+    return perfs.reduce((s, v) => s + v, 0) / perfs.length;
+  });
+
+  // Moyenne des moyennes
+  const avg = perfPerDate.reduce((s, v) => s + v, 0) / perfPerDate.length;
+
+  const detail = obsDates.map((date, i) =>
+    `${date}: ${perfPerDate[i] >= 0 ? '+' : ''}${perfPerDate[i].toFixed(2)}%`
+  ).join(' | ');
+
+  return { value: avg, obsCount: obsDates.length, detail };
+}
+
+/**
  * When obs date changes in chrono editor, rename the key in all underlyings' obsPrices.
  * Called from _ceRenameObsKey.
  */
@@ -358,9 +407,22 @@ function buildChrono(product) {
 
 // ── STATS / KPI ──────────────────────────────────────────────
 function buildStats(product) {
-  document.getElementById('statsRow').innerHTML = product.stats
-    .map(s=>`<div class="stat-box"><div class="stat-box-label">${s.label}</div><div class="stat-box-value ${s.cls||''}">${s.value}</div></div>`)
-    .join('');
+  document.getElementById('statsRow').innerHTML = product.stats.map(s => {
+    // Special rendering for "Rendement actuel": show obs count sub-label and detail tooltip
+    if (s.label === 'Rendement actuel' && s._obsCount) {
+      const sub = s._obsCount + ' date' + (s._obsCount > 1 ? 's' : '') + ' observee' + (s._obsCount > 1 ? 's' : '');
+      const tip = s._detail ? s._detail.replace(/\|/g, '') : '';
+      return `<div class="stat-box" title="${tip}" style="cursor:default">
+        <div class="stat-box-label">${s.label}</div>
+        <div class="stat-box-value ${s.cls||''}">${s.value}</div>
+        <div style="font-size:9px;font-family:'DM Mono',monospace;color:var(--slate);margin-top:3px">${sub} · moy. des moy.</div>
+      </div>`;
+    }
+    return `<div class="stat-box">
+      <div class="stat-box-label">${s.label}</div>
+      <div class="stat-box-value ${s.cls||''}">${s.value}</div>
+    </div>`;
+  }).join('');
 }
 
 function updateKPIs(p) {
@@ -396,12 +458,33 @@ function selectProduct(id) {
   renderAll();
 }
 function renderAll() {
+  _applyRendementActuel(currentProduct);
   updateKPIs(currentProduct);
   buildUnderTable(currentProduct);
   buildChrono(currentProduct);
   buildStats(currentProduct);
   buildLegend(currentProduct);
   buildChart(currentProduct);
+}
+
+/**
+ * Recalcule le rendement actuel et met a jour la stat dans product.stats.
+ * Le KPI coupon (p.coupon) reste inchange -- c est le taux nominal du produit.
+ */
+function _applyRendementActuel(product) {
+  const { value, obsCount, detail } = computeRendementActuel(product);
+  const statRow = product.stats.find(s => s.label === "Rendement actuel");
+  if (!statRow) return;
+  if (value === null) {
+    statRow.value = product.coupon + "%";
+    statRow.cls   = "gold";
+    return;
+  }
+  const sign = value >= 0 ? "+" : "";
+  statRow.value      = sign + value.toFixed(2) + "%";
+  statRow.cls        = value >= 0 ? "green" : "red";
+  statRow._detail    = detail;
+  statRow._obsCount  = obsCount;
 }
 function setPeriod(p, btn) {
   currentPeriod = p;
