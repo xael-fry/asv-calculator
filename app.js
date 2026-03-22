@@ -18,6 +18,32 @@ let actions = {};
 let currentActionId = null;
 let actionCounter = 0;
 
+// Configuration des marchés
+const MARKETS = {
+    US: {
+        name: 'États-Unis',
+        currency: 'USD',
+        symbol: '$',
+        suffixes: [],
+        timezone: 'America/New_York',
+        exchanges: ['NYSE', 'NASDAQ']
+    },
+    PARIS: {
+        name: 'Paris (Euronext)',
+        currency: 'EUR',
+        symbol: '€',
+        suffixes: ['.PA'],
+        timezone: 'Europe/Paris',
+        exchanges: ['Euronext Paris']
+    }
+};
+
+// Taux de change EUR/USD (à mettre à jour ou récupérer via API)
+let exchangeRates = {
+    'USD_TO_EUR': 0.92,
+    'EUR_TO_USD': 1.09
+};
+
 // ============================================
 // INITIALISATION
 // ============================================
@@ -43,6 +69,9 @@ function addAction() {
     actions[actionId] = {
         id: actionId,
         name: `Action ${actionCounter}`,
+        symbol: '',
+        market: 'US', // Par défaut US
+        currency: 'USD',
         initialPrice: 100,
         observations: []
     };
@@ -106,24 +135,36 @@ function createActionContent(actionId) {
             <input type="text" class="action-name-input" id="name-${actionId}" 
                    value="${actions[actionId].name}" 
                    onchange="updateActionName('${actionId}', this.value)"
-                   placeholder="Ex: Apple, Microsoft, Total...">
+                   placeholder="Ex: Apple, Microsoft, LVMH...">
         </div>
 
         <div class="section">
-            <div class="section-title">Symbole boursier</div>
-            <div class="info-box">
-                💡 <strong>3 façons de remplir les prix :</strong><br>
-                1️⃣ <strong>Automatique (API)</strong> : Entrez le symbole (ex: AAPL, IBM) et cliquez sur "Récupérer" - Limité à certains symboles<br>
-                2️⃣ <strong>Import CSV</strong> : Téléchargez vos données depuis Yahoo Finance ou Google Finance et importez<br>
-                3️⃣ <strong>Manuel</strong> : Saisissez directement les prix dans les champs ci-dessous<br><br>
-                📝 <strong>Pour obtenir un CSV</strong> : Allez sur <a href="https://finance.yahoo.com" target="_blank">finance.yahoo.com</a>, 
-                cherchez votre action, onglet "Données historiques", téléchargez le CSV
+            <div class="section-title">Marché et Symbole</div>
+            
+            <div class="input-group">
+                <label for="market-${actionId}">Marché boursier</label>
+                <select id="market-${actionId}" class="action-name-input" 
+                        onchange="updateMarket('${actionId}', this.value)" style="margin: 0;">
+                    <option value="US">🇺🇸 États-Unis (NASDAQ, NYSE) - USD</option>
+                    <option value="PARIS">🇫🇷 Paris (Euronext) - EUR</option>
+                </select>
             </div>
+
+            <div class="info-box" id="market-info-${actionId}">
+                💡 <strong>Marché sélectionné : États-Unis (USD)</strong><br>
+                Exemples de symboles : AAPL (Apple), MSFT (Microsoft), GOOGL (Google), TSLA (Tesla)<br><br>
+                <strong>3 façons de remplir les prix :</strong><br>
+                1️⃣ <strong>API Automatique</strong> : Entrez le symbole et cliquez "Récupérer" (limité)<br>
+                2️⃣ <strong>Import CSV</strong> : Téléchargez depuis <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a><br>
+                3️⃣ <strong>Manuel</strong> : Saisissez directement les prix
+            </div>
+
             <div class="symbol-input-group">
                 <input type="text" class="action-name-input" id="symbol-${actionId}" 
                        value="" 
                        placeholder="Ex: AAPL, MSFT, GOOGL"
-                       style="margin: 0;">
+                       style="margin: 0;"
+                       onchange="updateSymbol('${actionId}', this.value)">
                 <button class="btn-fetch" id="fetch-btn-${actionId}" onclick="fetchStockPrices('${actionId}')">
                     🔄 Récupérer les prix
                 </button>
@@ -143,7 +184,7 @@ function createActionContent(actionId) {
         <div class="section">
             <div class="section-title">Prix d'achat initial</div>
             <div class="input-group">
-                <label for="initial-price-${actionId}">Prix d'achat de départ (€)</label>
+                <label for="initial-price-${actionId}">Prix d'achat de départ (<span id="currency-symbol-${actionId}">${MARKETS[actions[actionId].market].symbol}</span>)</label>
                 <input type="number" id="initial-price-${actionId}" step="0.01" min="0" 
                        placeholder="Ex: 100.00" value="100"
                        onchange="updateInitialPrice('${actionId}', this.value)">
@@ -190,6 +231,86 @@ function switchToAction(actionId) {
 function updateActionName(actionId, name) {
     actions[actionId].name = name;
     document.querySelector(`#tab-${actionId} .tab-name`).textContent = name;
+}
+
+/**
+ * Met à jour le marché d'une action
+ * @param {string} actionId - ID de l'action
+ * @param {string} market - Code du marché (US ou PARIS)
+ */
+function updateMarket(actionId, market) {
+    actions[actionId].market = market;
+    actions[actionId].currency = MARKETS[market].currency;
+    
+    // Mettre à jour le symbole de devise
+    const currencySymbol = document.getElementById(`currency-symbol-${actionId}`);
+    if (currencySymbol) {
+        currencySymbol.textContent = MARKETS[market].symbol;
+    }
+    
+    // Mettre à jour les informations du marché
+    updateMarketInfo(actionId, market);
+    
+    // Mettre à jour le placeholder du symbole
+    const symbolInput = document.getElementById(`symbol-${actionId}`);
+    if (symbolInput) {
+        if (market === 'PARIS') {
+            symbolInput.placeholder = 'Ex: MC.PA, OR.PA, AI.PA';
+        } else {
+            symbolInput.placeholder = 'Ex: AAPL, MSFT, GOOGL';
+        }
+    }
+}
+
+/**
+ * Met à jour les informations d'aide selon le marché sélectionné
+ * @param {string} actionId - ID de l'action
+ * @param {string} market - Code du marché
+ */
+function updateMarketInfo(actionId, market) {
+    const infoBox = document.getElementById(`market-info-${actionId}`);
+    if (!infoBox) return;
+    
+    const marketInfo = MARKETS[market];
+    
+    if (market === 'US') {
+        infoBox.innerHTML = `
+            💡 <strong>Marché sélectionné : ${marketInfo.name} (${marketInfo.currency})</strong><br>
+            <strong>Exemples :</strong> AAPL (Apple), MSFT (Microsoft), GOOGL (Google), TSLA (Tesla), AMZN (Amazon)<br><br>
+            <strong>3 façons de remplir les prix :</strong><br>
+            1️⃣ <strong>API Automatique</strong> : Entrez le symbole et cliquez "Récupérer" (limité)<br>
+            2️⃣ <strong>Import CSV</strong> : Téléchargez depuis <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a><br>
+            3️⃣ <strong>Manuel</strong> : Saisissez directement les prix
+        `;
+    } else if (market === 'PARIS') {
+        infoBox.innerHTML = `
+            💡 <strong>Marché sélectionné : ${marketInfo.name} (${marketInfo.currency})</strong><br>
+            <strong>Format :</strong> Ajoutez .PA après le symbole (ex: MC.PA pour LVMH)<br>
+            <strong>Exemples :</strong> MC.PA (LVMH), OR.PA (L'Oréal), AI.PA (Air Liquide), TTE.PA (TotalEnergies), SAN.PA (Sanofi)<br><br>
+            <strong>3 façons de remplir les prix :</strong><br>
+            1️⃣ <strong>API Automatique</strong> : Symbole avec .PA et cliquez "Récupérer" (limité)<br>
+            2️⃣ <strong>Import CSV</strong> : Téléchargez depuis <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a><br>
+            3️⃣ <strong>Manuel</strong> : Saisissez directement les prix
+        `;
+    }
+}
+
+/**
+ * Met à jour le symbole d'une action
+ * @param {string} actionId - ID de l'action
+ * @param {string} symbol - Symbole boursier
+ */
+function updateSymbol(actionId, symbol) {
+    actions[actionId].symbol = symbol.trim().toUpperCase();
+    
+    // Auto-détection du marché basé sur le suffixe
+    if (symbol.endsWith('.PA')) {
+        const marketSelect = document.getElementById(`market-${actionId}`);
+        if (marketSelect && marketSelect.value !== 'PARIS') {
+            marketSelect.value = 'PARIS';
+            updateMarket(actionId, 'PARIS');
+        }
+    }
 }
 
 /**
@@ -366,9 +487,20 @@ async function fetchStockPrices(actionId) {
 async function fetchStockPriceForDate(symbol, date) {
     try {
         data = await fetchFromAlphaAvantageAPI(symbol, date);
+        
         if(isNaN(data) || data == null ){
-            throw new Error("Fallback API échoué!");
+            data = await fetchFromYahooAPI(symbol, date);
         }
+        if(isNaN(data) || data == null ){
+            data = await fetchFromYfAPI(symbol, date);
+        }
+        if(isNaN(data) || data == null ){
+            data = await fetchFromAlphaAvantageAPI(symbol, date);
+        }
+        if(isNaN(data) || data == null ){
+            data = await fetchFromPolygonAPI(symbol, date);
+        }
+
         return data;
            
     } catch (error) {
@@ -501,6 +633,7 @@ async function fetchFromYfAPI(symbol, date) {
  */
 async function fetchFromAlphaAvantageAPI(symbol, date) {
     const API_KEY = 'demo'; // Clé démo - limitée à certains symboles
+    
     try {
         const targetDate = new Date(date);
         const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${symbol}&apikey=${API_KEY}&outputsize=compact`;
@@ -564,12 +697,18 @@ async function fetchFromAlphaAvantageAPI(symbol, date) {
         
         return null;
         
-        return null;
     } catch (error) {
-        console.error('Polygon API error:', error);
-        return null;
+        console.error(`Erreur pour ${symbol} à ${date}:`, error);
+        
+        try {
+            return await fetchFromPolygonAPI(symbol, date);
+        } catch (e) {
+            console.error('Fallback API échoué:', e);
+            return null;
+        }
     }
 }
+
 /**
  * API alternative Polygon.io
  * @param {string} symbol - Symbole boursier
@@ -793,18 +932,22 @@ function displayAllResults(allResults, portfolioAvgReturn, totalActions, totalOb
     container.innerHTML = '';
 
     for (const [actionId, result] of Object.entries(allResults)) {
+        const action = actions[actionId];
+        const currencySymbol = MARKETS[action.market].symbol;
+        const marketFlag = action.market === 'US' ? '🇺🇸' : '🇫🇷';
+        
         const actionResult = document.createElement('div');
         actionResult.style.marginBottom = '40px';
         
         actionResult.innerHTML = `
             <h3 style="color: #667eea; margin-bottom: 20px; font-size: 1.3em;">
-                📊 ${result.actionName}
+                📊 ${result.actionName} ${marketFlag} ${action.currency}
             </h3>
             
             <div class="result-grid">
                 <div class="result-card">
                     <div class="label">Prix Initial</div>
-                    <div class="value">${result.initialPrice.toFixed(2)}€</div>
+                    <div class="value">${result.initialPrice.toFixed(2)} ${currencySymbol}</div>
                 </div>
                 <div class="result-card">
                     <div class="label">Rendement Moyen</div>
@@ -815,7 +958,7 @@ function displayAllResults(allResults, portfolioAvgReturn, totalActions, totalOb
                 <div class="result-card">
                     <div class="label">Gain/Perte Total</div>
                     <div class="value ${result.totalGain >= 0 ? 'positive' : 'negative'}">
-                        ${result.totalGain >= 0 ? '+' : ''}${result.totalGain.toFixed(2)}€
+                        ${result.totalGain >= 0 ? '+' : ''}${result.totalGain.toFixed(2)} ${currencySymbol}
                     </div>
                 </div>
                 <div class="result-card">
@@ -829,9 +972,9 @@ function displayAllResults(allResults, portfolioAvgReturn, totalActions, totalOb
                     <thead>
                         <tr>
                             <th>Date</th>
-                            <th>Prix observé</th>
-                            <th>Variation</th>
-                            <th>Rendement</th>
+                            <th>Prix observé (${currencySymbol})</th>
+                            <th>Variation (${currencySymbol})</th>
+                            <th>Rendement (%)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -848,9 +991,9 @@ function displayAllResults(allResults, portfolioAvgReturn, totalActions, totalOb
                             return `
                                 <tr>
                                     <td>${dateFormatted}</td>
-                                    <td>${detail.price.toFixed(2)} €</td>
+                                    <td>${detail.price.toFixed(2)} ${currencySymbol}</td>
                                     <td class="${variationClass}">
-                                        ${detail.variation >= 0 ? '+' : ''}${detail.variation.toFixed(2)} €
+                                        ${detail.variation >= 0 ? '+' : ''}${detail.variation.toFixed(2)} ${currencySymbol}
                                     </td>
                                     <td class="${returnClass}">
                                         ${detail.returnPercent >= 0 ? '+' : ''}${detail.returnPercent.toFixed(2)}%
