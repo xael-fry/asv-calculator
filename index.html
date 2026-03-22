@@ -1,80 +1,350 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Calculateur de rendement pour assurance basée sur actions avec observations trimestrielles">
-    <meta name="author" content="Votre Nom">
-    <title>Calculateur de Rendement - Assurance Actions</title>
-    
-    <!-- Styles CSS -->
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portefeuille Assurance Vie — Athena Platform</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <!-- Container Principal -->
-    <div class="container">
-        
-        <!-- En-tête -->
-        <div class="header">
-            <h1>📊 Calculateur de Rendement</h1>
-            <p>Assurance basée sur actions avec observations trimestrielles</p>
+
+  <!-- ═══════════════════════════════════════════════
+       HEADER
+  ═══════════════════════════════════════════════ -->
+  <header class="app-header">
+
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon">A</div>
+        <div>
+          <div class="brand-name">ATHENA</div>
+          <div class="brand-sub">Assurance Vie · Gestion Structurée</div>
         </div>
+      </div>
 
-        <!-- Contenu Principal -->
-        <div class="content">
-            
-            <!-- Message d'erreur -->
-            <div class="error" id="error"></div>
-
-            <!-- Onglets des actions -->
-            <div class="actions-tabs" id="actions-tabs">
-                <!-- Les onglets seront ajoutés dynamiquement via JavaScript -->
-            </div>
-
-            <!-- Contenus des actions -->
-            <div id="actions-content">
-                <!-- Les contenus seront ajoutés dynamiquement via JavaScript -->
-            </div>
-
-            <!-- Bouton de calcul global -->
-            <button class="btn-calculate" onclick="calculateAll()">
-                Calculer tous les rendements
-            </button>
-
-            <!-- Résultats -->
-            <div class="results" id="results">
-                
-                <!-- Résumé du portefeuille -->
-                <div class="portfolio-summary" id="portfolio-summary" style="display: none;">
-                    <h3>📈 Rendement Global du Portefeuille</h3>
-                    <div class="portfolio-stats">
-                        <div class="portfolio-stat">
-                            <div class="label">Rendement Moyen</div>
-                            <div class="value" id="portfolio-avg-return">0%</div>
-                        </div>
-                        <div class="portfolio-stat">
-                            <div class="label">Nombre d'Actions</div>
-                            <div class="value" id="portfolio-action-count">0</div>
-                        </div>
-                        <div class="portfolio-stat">
-                            <div class="label">Total Observations</div>
-                            <div class="value" id="portfolio-obs-count">0</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Titre de la section résultats -->
-                <div class="section-title">Résultats par Action</div>
-                
-                <!-- Conteneur des résultats détaillés -->
-                <div id="all-results-container">
-                    <!-- Les résultats de chaque action seront ajoutés ici via JavaScript -->
-                </div>
-            </div>
-        </div>
+      <div class="header-meta">
+        <div class="live-dot"></div>
+        <span>Données en temps réel</span>
+        <span id="clock" style="color:var(--white)">--:--:--</span>
+        <span id="today-date" style="color:var(--slate-light)"></span>
+      </div>
     </div>
 
-    <!-- Script JavaScript -->
-    <script src="app.js"></script>
+    <nav class="header-nav">
+      <div class="nav-tab active" onclick="setTab(this)">Vue d'ensemble</div>
+      <div class="nav-tab" onclick="setTab(this)">Produits</div>
+      <div class="nav-tab" onclick="setTab(this)">Chronologie</div>
+      <div class="nav-tab" onclick="setTab(this)">Analytique</div>
+      <div class="nav-tab" onclick="setTab(this)">Documents</div>
+    </nav>
+
+  </header>
+
+  <!-- ═══════════════════════════════════════════════
+       PRODUCT SELECTION BAND
+  ═══════════════════════════════════════════════ -->
+  <div class="product-band">
+
+    <div class="product-selector">
+      <select class="product-select" id="productSel" onchange="selectProduct(this.value)"></select>
+    </div>
+
+    <div class="product-title">
+      <div class="product-name" id="pName"></div>
+      <div class="product-meta-row">
+        <div class="product-isin" id="pISIN"></div>
+        <div class="product-currency" id="pCurrency"></div>
+      </div>
+    </div>
+
+    <div class="product-links">
+      <div class="pill-link">Fiche produit</div>
+      <div class="pill-link">Termsheet</div>
+      <div class="pill-link">KID</div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       KPI ROW
+  ═══════════════════════════════════════════════ -->
+  <div class="kpi-row">
+
+    <!-- Coupon -->
+    <div class="kpi-card">
+      <div class="kpi-label">Coupon annuel</div>
+      <div class="kpi-value" id="kpiCoupon">—</div>
+      <div class="kpi-sub">
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Occurrence</div>
+          <div class="kpi-sub-value" id="kpiOcc">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Fréquence</div>
+          <div class="kpi-sub-value" id="kpiFreq">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Total payé</div>
+          <div class="kpi-sub-value" id="kpiPaid">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Maturité -->
+    <div class="kpi-card">
+      <div class="kpi-label">Maturité</div>
+      <div class="kpi-value" id="kpiMat">—</div>
+      <div class="kpi-sub">
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Émission</div>
+          <div class="kpi-sub-value" id="kpiEmit">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Strike</div>
+          <div class="kpi-sub-value" id="kpiStrike">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Finale</div>
+          <div class="kpi-sub-value" id="kpiFinal">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Protection capital -->
+    <div class="kpi-card">
+      <div class="kpi-label">Protection du capital</div>
+      <div class="kpi-value" id="kpiProt">—</div>
+      <div class="kpi-sub">
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Type</div>
+          <div class="kpi-sub-value" id="kpiProtType">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Panier</div>
+          <div class="kpi-sub-value" id="kpiBasket">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Émetteur -->
+    <div class="kpi-card">
+      <div class="kpi-label">Émetteur</div>
+      <div class="kpi-value" id="kpiEmetteur" style="font-size:16px">—</div>
+      <div class="kpi-sub">
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Règlement</div>
+          <div class="kpi-sub-value" id="kpiSettle">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Vente / Achat</div>
+          <div class="kpi-sub-value" id="kpiBidAsk">—</div>
+        </div>
+        <div class="kpi-sub-item">
+          <div class="kpi-sub-label">Acheté à</div>
+          <div class="kpi-sub-value" id="kpiBought">—</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MAIN CONTENT
+  ═══════════════════════════════════════════════ -->
+  <main class="content fade-in" id="mainContent">
+
+    <!-- Sous-jacents -->
+    <section class="section">
+      <div class="section-header">
+        <span>Sous-jacents</span>
+        <div class="section-actions">
+          <button class="mini-btn active" onclick="toggleWorstOf(this)">Worst Of actif</button>
+        </div>
+      </div>
+      <table class="underlyings-table" id="underTable"></table>
+    </section>
+
+    <!-- Performance & Chronologie -->
+    <div class="grid-2col">
+
+      <!-- Graphique de performance -->
+      <section class="section">
+        <div class="section-header">
+          <span>Performance historique</span>
+          <div class="section-actions">
+            <button class="mini-btn active" id="btn3m"  onclick="setPeriod('3m',  this)">3M</button>
+            <button class="mini-btn"        id="btn6m"  onclick="setPeriod('6m',  this)">6M</button>
+            <button class="mini-btn"        id="btn1y"  onclick="setPeriod('1y',  this)">1Y</button>
+            <button class="mini-btn"        id="btnAll" onclick="setPeriod('all', this)">Tout</button>
+          </div>
+        </div>
+        <div class="chart-legend" id="chartLegend"></div>
+        <div class="chart-area" style="height:240px">
+          <canvas id="perfChart"></canvas>
+        </div>
+      </section>
+
+      <!-- Chronologie des coupons -->
+      <section class="section">
+        <div class="section-header">
+          <span>Chronologie des coupons</span>
+          <div class="chrono-legend">
+            <div class="chrono-dot badge-obs"></div>
+            <span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Observation</span>
+            <div class="chrono-dot badge-auto"></div>
+            <span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Autocall</span>
+            <div class="chrono-dot badge-mat"></div>
+            <span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Maturité</span>
+          </div>
+        </div>
+
+        <div style="max-height:290px;overflow-y:auto">
+          <table class="chrono-table" id="chronoTable">
+            <thead>
+              <tr>
+                <th></th>
+                <th>Obs.</th>
+                <th>Paiement</th>
+                <th>Rappel anticipé</th>
+                <th>Barrière coupon</th>
+                <th>Statut</th>
+                <th>Coupon</th>
+              </tr>
+            </thead>
+            <tbody id="chronoBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </div><!-- /grid-2col -->
+
+    <!-- Indicateurs de risque -->
+    <section class="section">
+      <div class="section-header">
+        <span>Indicateurs de risque &amp; rendement</span>
+      </div>
+      <div class="stats-row" id="statsRow"></div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════════════════════════════════════════
+       FAB — Ajouter un produit
+  ═══════════════════════════════════════════════ -->
+  <button class="fab tooltip" data-tip="Ajouter un produit" onclick="openModal()">+</button>
+
+  <!-- ═══════════════════════════════════════════════
+       MODAL — Nouveau produit structuré
+  ═══════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+
+      <div class="modal-title">➕ Nouveau produit structuré</div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nom du produit</label>
+          <input class="form-input" id="fName" type="text" placeholder="Athena sur SAN FP...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">ISIN</label>
+          <input class="form-input" id="fISIN" type="text" placeholder="XS...">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Coupon annuel (%)</label>
+          <input class="form-input" id="fCoupon" type="number" step="0.01" placeholder="7.35">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Fréquence coupon</label>
+          <select class="form-select" id="fFreq">
+            <option value="Trimestrielle">Trimestrielle</option>
+            <option value="Semestrielle">Semestrielle</option>
+            <option value="Annuelle">Annuelle</option>
+            <option value="Mensuelle">Mensuelle</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Maturité (ans)</label>
+          <input class="form-input" id="fMat" type="number" placeholder="5">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Protection capital (%)</label>
+          <input class="form-input" id="fProt" type="number" placeholder="60">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Date d'émission</label>
+          <input class="form-input" id="fEmit" type="date">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Émetteur</label>
+          <select class="form-select" id="fEmetteur">
+            <option>Barclays Bank PLC</option>
+            <option>BNP Paribas</option>
+            <option>Société Générale</option>
+            <option>Crédit Agricole CIB</option>
+            <option>Goldman Sachs</option>
+            <option>Morgan Stanley</option>
+            <option>Deutsche Bank</option>
+            <option>HSBC</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Devise</label>
+          <select class="form-select" id="fCurrency">
+            <option>EUR</option>
+            <option>USD</option>
+            <option>GBP</option>
+            <option>CHF</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Type de panier</label>
+          <select class="form-select" id="fBasket">
+            <option>Worst of</option>
+            <option>Best of</option>
+            <option>Basket</option>
+            <option>Mono-actif</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Sous-jacents (séparés par virgule)</label>
+        <input class="form-input" id="fUnderlying" type="text" placeholder="SAN FP, MC FP, STMPA FP">
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Annuler</button>
+        <button class="btn-primary"   onclick="addProduct()">Créer le produit</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Application JS -->
+  <script src="app.js"></script>
+
 </body>
 </html>

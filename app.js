@@ -1,1045 +1,558 @@
-/**
- * ============================================
- * CALCULATEUR DE RENDEMENT D'ASSURANCE ACTIONS
- * ============================================
- * 
- * Gestion multi-actions avec observations trimestrielles
- * Récupération automatique via API ou import CSV
- * 
- * @author Votre Nom
- * @version 1.0.0
- */
+/* ============================================================
+   ATHENA PLATFORM — Portefeuille Assurance Vie
+   app.js
+   ============================================================ */
 
-// ============================================
-// VARIABLES GLOBALES
-// ============================================
+'use strict';
 
-let actions = {};
-let currentActionId = null;
-let actionCounter = 0;
+// ── CONSTANTS ────────────────────────────────────────────────
+const COLORS = [
+  '#2ab8b8', '#c9a84c', '#e05484',
+  '#5a8de8', '#2ec97a', '#e84545',
+  '#f0a500', '#9b59b6'
+];
 
-// Configuration des marchés
-const MARKETS = {
-    US: {
-        name: 'États-Unis',
-        currency: 'USD',
-        symbol: '$',
-        suffixes: [],
-        timezone: 'America/New_York',
-        exchanges: ['NYSE', 'NASDAQ']
-    },
-    PARIS: {
-        name: 'Paris (Euronext)',
-        currency: 'EUR',
-        symbol: '€',
-        suffixes: ['.PA'],
-        timezone: 'Europe/Paris',
-        exchanges: ['Euronext Paris']
-    }
-};
+// ── PRODUCTS DATA ────────────────────────────────────────────
+const PRODUCTS = [
+  {
+    id: 1,
+    name: "Amélioration du rendement · Athena on SAN FP, MC FP and STMPA FP",
+    isin: "XS3111146380",
+    currency: "EUR",
+    coupon: 7.35, freq: "Trimestrielle", occ: "Conditionnel", paid: "3.68%",
+    mat: "5 ans", emit: "14/10/2025", strike: "09/09/2025", final: "23/09/2030",
+    prot: "60%", protType: "Européenne", basket: "Worst of",
+    emetteur: "Barclays Bank PLC", settle: "Espèces", bidAsk: "97.63 / 98.63", bought: "100%",
+    underlyings: [
+      { name: "Moët Hennessy Louis Vuitton SA", color: '#2ab8b8', initLvl: 492,   perf: 29.47,  lastPx: 637,   capBarrier: 295.2, distBarrier: 53.66, cpnBarrier: 492 },
+      { name: "STMicroelectronics NV",          color: '#c9a84c', initLvl: 22.26, perf: -8.63,  lastPx: 20.34, capBarrier: 13.36, distBarrier: 34.34, cpnBarrier: 22.26, worstOf: true },
+      { name: "Sanofi-Aventis SA",              color: '#e05484', initLvl: 79.26, perf: 13.03,  lastPx: 89.59, capBarrier: 47.56, distBarrier: 46.92, cpnBarrier: 79.26 }
+    ],
+    chronology: [
+      { obs: "23/12/2025", pay: "09/01/2026", autocall: "100.00%", cpnBar: "N/A", status: "past",   coupon: "1.84%" },
+      { obs: "23/03/2026", pay: "08/04/2026", autocall: "85.00%",  cpnBar: "N/A", status: "next",   coupon: "1.84%" },
+      { obs: "23/06/2026", pay: "07/07/2026", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/09/2026", pay: "07/10/2026", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/12/2026", pay: "08/01/2027", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/03/2027", pay: "08/04/2027", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/06/2027", pay: "07/07/2027", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/09/2027", pay: "07/10/2027", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/12/2027", pay: "08/01/2028", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/03/2028", pay: "07/04/2028", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/06/2028", pay: "07/07/2028", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/09/2028", pay: "07/10/2028", autocall: "85.00%",  cpnBar: "N/A", status: "future", coupon: "1.84%" },
+      { obs: "23/09/2030", pay: "07/10/2030", autocall: "—",        cpnBar: "N/A", status: "future", coupon: "1.84%", isMaturity: true }
+    ],
+    stats: [
+      { label: "Rendement actuel", value: "7.35%",      cls: "gold"  },
+      { label: "P&L latent",       value: "+3.2%",      cls: "green" },
+      { label: "Jours restants",   value: "1646 j",     cls: ""      },
+      { label: "Proch. coupon",    value: "08/04/2026", cls: ""      },
+      { label: "Montant investit", value: "248 000 €",  cls: ""      },
+      { label: "Valeur actuelle",  value: "255 936 €",  cls: "green" }
+    ]
+  },
+  {
+    id: 2,
+    name: "Phoenix Mémoire · Autocall sur CAC 40",
+    isin: "FR0014009H01",
+    currency: "EUR",
+    coupon: 9.50, freq: "Semestrielle", occ: "Conditionnel", paid: "9.50%",
+    mat: "8 ans", emit: "15/03/2024", strike: "15/03/2024", final: "15/03/2032",
+    prot: "50%", protType: "Européenne", basket: "Mono-actif",
+    emetteur: "BNP Paribas", settle: "Espèces", bidAsk: "99.10 / 100.10", bought: "100%",
+    underlyings: [
+      { name: "CAC 40 Index", color: '#5a8de8', initLvl: 8078, perf: 4.12, lastPx: 8411, capBarrier: 4039, distBarrier: 51.98, cpnBarrier: 6462.4 }
+    ],
+    chronology: [
+      { obs: "15/09/2024", pay: "01/10/2024", autocall: "100.00%", cpnBar: "80.00%", status: "past",   coupon: "4.75%" },
+      { obs: "15/03/2025", pay: "01/04/2025", autocall: "100.00%", cpnBar: "80.00%", status: "past",   coupon: "4.75%" },
+      { obs: "15/09/2025", pay: "01/10/2025", autocall: "100.00%", cpnBar: "80.00%", status: "past",   coupon: "4.75%" },
+      { obs: "15/03/2026", pay: "01/04/2026", autocall: "100.00%", cpnBar: "80.00%", status: "next",   coupon: "4.75%" },
+      { obs: "15/09/2026", pay: "01/10/2026", autocall: "100.00%", cpnBar: "75.00%", status: "future", coupon: "4.75%" },
+      { obs: "15/03/2027", pay: "01/04/2027", autocall: "100.00%", cpnBar: "75.00%", status: "future", coupon: "4.75%" }
+    ],
+    stats: [
+      { label: "Rendement actuel", value: "9.50%",      cls: "gold"  },
+      { label: "P&L latent",       value: "+1.8%",      cls: "green" },
+      { label: "Jours restants",   value: "2181 j",     cls: ""      },
+      { label: "Proch. coupon",    value: "01/04/2026", cls: ""      },
+      { label: "Montant investit", value: "100 000 €",  cls: ""      },
+      { label: "Valeur actuelle",  value: "101 800 €",  cls: "green" }
+    ]
+  },
+  {
+    id: 3,
+    name: "Himalaya Rendement · Multi-actifs Tech",
+    isin: "XS2987654321",
+    currency: "USD",
+    coupon: 11.20, freq: "Trimestrielle", occ: "Conditionnel", paid: "0.00%",
+    mat: "6 ans", emit: "10/01/2025", strike: "10/01/2025", final: "10/01/2031",
+    prot: "55%", protType: "Américaine", basket: "Worst of",
+    emetteur: "Goldman Sachs", settle: "Espèces", bidAsk: "96.50 / 97.50", bought: "100%",
+    underlyings: [
+      { name: "Apple Inc.",          color: '#2ab8b8', initLvl: 230, perf: 14.78,  lastPx: 264, capBarrier: 126.5,  distBarrier: 52.08, cpnBarrier: 184   },
+      { name: "NVIDIA Corporation",  color: '#c9a84c', initLvl: 138, perf: -12.30, lastPx: 121, capBarrier: 75.9,   distBarrier: 37.20, cpnBarrier: 110.4, worstOf: true },
+      { name: "Microsoft Corporation", color: '#e05484', initLvl: 415, perf: 8.43, lastPx: 450, capBarrier: 228.25, distBarrier: 49.28, cpnBarrier: 332   },
+      { name: "Alphabet Inc.",       color: '#2ec97a', initLvl: 195, perf: 5.64,   lastPx: 206, capBarrier: 107.25, distBarrier: 47.94, cpnBarrier: 156   }
+    ],
+    chronology: [
+      { obs: "10/04/2025", pay: "25/04/2025", autocall: "105.00%", cpnBar: "70.00%", status: "past",   coupon: "2.80%" },
+      { obs: "10/07/2025", pay: "25/07/2025", autocall: "105.00%", cpnBar: "70.00%", status: "past",   coupon: "2.80%" },
+      { obs: "10/10/2025", pay: "25/10/2025", autocall: "103.00%", cpnBar: "70.00%", status: "past",   coupon: "0.00%" },
+      { obs: "10/01/2026", pay: "26/01/2026", autocall: "103.00%", cpnBar: "70.00%", status: "past",   coupon: "0.00%" },
+      { obs: "10/04/2026", pay: "27/04/2026", autocall: "100.00%", cpnBar: "70.00%", status: "next",   coupon: "2.80%" },
+      { obs: "10/07/2026", pay: "27/07/2026", autocall: "100.00%", cpnBar: "70.00%", status: "future", coupon: "2.80%" }
+    ],
+    stats: [
+      { label: "Rendement actuel", value: "11.20%",     cls: "gold" },
+      { label: "P&L latent",       value: "-3.5%",      cls: "red"  },
+      { label: "Jours restants",   value: "1756 j",     cls: ""     },
+      { label: "Proch. coupon",    value: "27/04/2026", cls: ""     },
+      { label: "Montant investit", value: "150 000 $",  cls: ""     },
+      { label: "Valeur actuelle",  value: "144 750 $",  cls: "red"  }
+    ]
+  }
+];
 
-// Taux de change EUR/USD (à mettre à jour ou récupérer via API)
-let exchangeRates = {
-    'USD_TO_EUR': 0.92,
-    'EUR_TO_USD': 1.09
-};
+// ── STATE ────────────────────────────────────────────────────
+let perfChartInst  = null;
+let currentPeriod  = '3m';
+let currentProduct = PRODUCTS[0];
 
-// ============================================
-// INITIALISATION
-// ============================================
-
-/**
- * Initialise l'application au chargement de la page
- */
-window.onload = function() {
-    addAction();
-};
-
-// ============================================
-// GESTION DES ACTIONS
-// ============================================
-
-/**
- * Ajoute une nouvelle action au portefeuille
- */
-function addAction() {
-    actionCounter++;
-    const actionId = `action-${actionCounter}`;
-    
-    actions[actionId] = {
-        id: actionId,
-        name: `Action ${actionCounter}`,
-        symbol: '',
-        market: 'US', // Par défaut US
-        currency: 'USD',
-        initialPrice: 100,
-        observations: []
-    };
-
-    createActionTab(actionId);
-    createActionContent(actionId);
-    switchToAction(actionId);
-    
-    // Ajouter 4 observations par défaut (1 an)
-    for (let i = 0; i < 4; i++) {
-        addObservationToAction(actionId);
-    }
+// ── CLOCK ────────────────────────────────────────────────────
+function tick() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('fr-FR');
+  document.getElementById('today-date').textContent =
+    now.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/**
- * Crée l'onglet pour une action
- * @param {string} actionId - ID de l'action
- */
-function createActionTab(actionId) {
-    const tabsContainer = document.getElementById('actions-tabs');
-    
-    const tab = document.createElement('div');
-    tab.className = 'action-tab';
-    tab.id = `tab-${actionId}`;
-    tab.onclick = () => switchToAction(actionId);
-    
-    tab.innerHTML = `
-        <span class="tab-name">${actions[actionId].name}</span>
-        ${Object.keys(actions).length > 1 ? `<button class="remove-action" onclick="event.stopPropagation(); removeAction('${actionId}')">×</button>` : ''}
-    `;
-    
-    const addButton = document.getElementById('add-action-btn');
-    if (addButton) {
-        tabsContainer.insertBefore(tab, addButton);
-    } else {
-        tabsContainer.appendChild(tab);
-        
-        const addBtn = document.createElement('button');
-        addBtn.className = 'btn-add-action';
-        addBtn.id = 'add-action-btn';
-        addBtn.textContent = '+ Ajouter une action';
-        addBtn.onclick = addAction;
-        tabsContainer.appendChild(addBtn);
-    }
-}
+// ── CHART ────────────────────────────────────────────────────
 
 /**
- * Crée le contenu (formulaire) pour une action
- * @param {string} actionId - ID de l'action
+ * Génère des données de performance simulées pour un produit et une période.
+ * @param {Object} product
+ * @param {string} period - '3m' | '6m' | '1y' | 'all'
+ * @returns {{ labels: string[], datasets: Object[] }}
  */
-function createActionContent(actionId) {
-    const contentContainer = document.getElementById('actions-content');
-    
-    const content = document.createElement('div');
-    content.className = 'action-content';
-    content.id = `content-${actionId}`;
-    
-    content.innerHTML = `
-        <div class="section">
-            <div class="section-title">Nom de l'action</div>
-            <input type="text" class="action-name-input" id="name-${actionId}" 
-                   value="${actions[actionId].name}" 
-                   onchange="updateActionName('${actionId}', this.value)"
-                   placeholder="Ex: Apple, Microsoft, LVMH...">
-        </div>
+function generatePerfData(product, period) {
+  const pts   = period === '3m' ? 90 : period === '6m' ? 180 : period === '1y' ? 365 : 500;
+  const labels = [];
+  const today  = new Date('2026-03-22');
+  const start  = new Date(today);
+  start.setDate(start.getDate() - pts);
 
-        <div class="section">
-            <div class="section-title">Marché et Symbole</div>
-            
-            <div class="input-group">
-                <label for="market-${actionId}">Marché boursier</label>
-                <select id="market-${actionId}" class="action-name-input" 
-                        onchange="updateMarket('${actionId}', this.value)" style="margin: 0;">
-                    <option value="US">🇺🇸 États-Unis (NASDAQ, NYSE) - USD</option>
-                    <option value="PARIS">🇫🇷 Paris (Euronext) - EUR</option>
-                </select>
-            </div>
-
-            <div class="info-box" id="market-info-${actionId}">
-                💡 <strong>Marché sélectionné : États-Unis (USD)</strong><br>
-                Exemples de symboles : AAPL (Apple), MSFT (Microsoft), GOOGL (Google), TSLA (Tesla)<br><br>
-                <strong>3 façons de remplir les prix :</strong><br>
-                1️⃣ <strong>API Automatique</strong> : Entrez le symbole et cliquez "Récupérer" (limité)<br>
-                2️⃣ <strong>Import CSV</strong> : Téléchargez depuis <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a><br>
-                3️⃣ <strong>Manuel</strong> : Saisissez directement les prix
-            </div>
-
-            <div class="symbol-input-group">
-                <input type="text" class="action-name-input" id="symbol-${actionId}" 
-                       value="" 
-                       placeholder="Ex: AAPL, MSFT, GOOGL"
-                       style="margin: 0;"
-                       onchange="updateSymbol('${actionId}', this.value)">
-                <button class="btn-fetch" id="fetch-btn-${actionId}" onclick="fetchStockPrices('${actionId}')">
-                    🔄 Récupérer les prix
-                </button>
-            </div>
-            <div style="text-align: center; margin: 10px 0; color: #666;">ou</div>
-            <div>
-                <label for="csv-upload-${actionId}" class="btn-fetch" style="display: inline-block; text-align: center; cursor: pointer;">
-                    📁 Importer un CSV
-                </label>
-                <input type="file" id="csv-upload-${actionId}" accept=".csv" 
-                       style="display: none;" 
-                       onchange="importCSV('${actionId}', event)">
-            </div>
-            <div class="success-message" id="success-${actionId}"></div>
-        </div>
-
-        <div class="section">
-            <div class="section-title">Prix d'achat initial</div>
-            <div class="input-group">
-                <label for="initial-price-${actionId}">Prix d'achat de départ (<span id="currency-symbol-${actionId}">${MARKETS[actions[actionId].market].symbol}</span>)</label>
-                <input type="number" id="initial-price-${actionId}" step="0.01" min="0" 
-                       placeholder="Ex: 100.00" value="100"
-                       onchange="updateInitialPrice('${actionId}', this.value)">
-            </div>
-        </div>
-
-        <div class="section">
-            <div class="section-title">Prix d'observation trimestriels</div>
-            <div class="observations-container" id="observations-${actionId}">
-                <!-- Les observations seront ajoutées dynamiquement -->
-            </div>
-            <button class="btn-add" onclick="addObservationToAction('${actionId}')">+ Ajouter une observation</button>
-        </div>
-    `;
-    
-    contentContainer.appendChild(content);
-}
-
-/**
- * Bascule vers une action spécifique
- * @param {string} actionId - ID de l'action
- */
-function switchToAction(actionId) {
-    currentActionId = actionId;
-    
-    // Mettre à jour les onglets
-    document.querySelectorAll('.action-tab').forEach(tab => {
-        tab.classList.remove('active');
-    });
-    document.getElementById(`tab-${actionId}`).classList.add('active');
-    
-    // Mettre à jour les contenus
-    document.querySelectorAll('.action-content').forEach(content => {
-        content.classList.remove('active');
-    });
-    document.getElementById(`content-${actionId}`).classList.add('active');
-}
-
-/**
- * Met à jour le nom d'une action
- * @param {string} actionId - ID de l'action
- * @param {string} name - Nouveau nom
- */
-function updateActionName(actionId, name) {
-    actions[actionId].name = name;
-    document.querySelector(`#tab-${actionId} .tab-name`).textContent = name;
-}
-
-/**
- * Met à jour le marché d'une action
- * @param {string} actionId - ID de l'action
- * @param {string} market - Code du marché (US ou PARIS)
- */
-function updateMarket(actionId, market) {
-    actions[actionId].market = market;
-    actions[actionId].currency = MARKETS[market].currency;
-    
-    // Mettre à jour le symbole de devise
-    const currencySymbol = document.getElementById(`currency-symbol-${actionId}`);
-    if (currencySymbol) {
-        currencySymbol.textContent = MARKETS[market].symbol;
+  const d = new Date(start);
+  while (d <= today) {
+    if (d.getDay() !== 0 && d.getDay() !== 6) {
+      labels.push(d.toLocaleDateString('fr-FR', { month: 'short', day: 'numeric' }));
     }
-    
-    // Mettre à jour les informations du marché
-    updateMarketInfo(actionId, market);
-    
-    // Mettre à jour le placeholder du symbole
-    const symbolInput = document.getElementById(`symbol-${actionId}`);
-    if (symbolInput) {
-        if (market === 'PARIS') {
-            symbolInput.placeholder = 'Ex: MC.PA, OR.PA, AI.PA';
-        } else {
-            symbolInput.placeholder = 'Ex: AAPL, MSFT, GOOGL';
-        }
+    d.setDate(d.getDate() + 1);
+  }
+
+  const datasets = product.underlyings.map(u => {
+    const len  = labels.length;
+    const data = [100];
+    const trend = (u.perf / 100) / (pts / 252);
+
+    for (let j = 1; j < len; j++) {
+      const prev  = data[j - 1];
+      const noise = (Math.random() - 0.48) * 1.8;
+      data.push(+(prev + trend * prev / len * 252 + noise).toFixed(2));
     }
-}
-
-/**
- * Met à jour les informations d'aide selon le marché sélectionné
- * @param {string} actionId - ID de l'action
- * @param {string} market - Code du marché
- */
-function updateMarketInfo(actionId, market) {
-    const infoBox = document.getElementById(`market-info-${actionId}`);
-    if (!infoBox) return;
-    
-    const marketInfo = MARKETS[market];
-    
-    if (market === 'US') {
-        infoBox.innerHTML = `
-            💡 <strong>Marché sélectionné : ${marketInfo.name} (${marketInfo.currency})</strong><br>
-            <strong>Exemples :</strong> AAPL (Apple), MSFT (Microsoft), GOOGL (Google), TSLA (Tesla), AMZN (Amazon)<br><br>
-            <strong>3 façons de remplir les prix :</strong><br>
-            1️⃣ <strong>API Automatique</strong> : Entrez le symbole et cliquez "Récupérer" (limité)<br>
-            2️⃣ <strong>Import CSV</strong> : Téléchargez depuis <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a><br>
-            3️⃣ <strong>Manuel</strong> : Saisissez directement les prix
-        `;
-    } else if (market === 'PARIS') {
-        infoBox.innerHTML = `
-            💡 <strong>Marché sélectionné : ${marketInfo.name} (${marketInfo.currency})</strong><br>
-            <strong>Format :</strong> Ajoutez .PA après le symbole (ex: MC.PA pour LVMH)<br>
-            <strong>Exemples :</strong> MC.PA (LVMH), OR.PA (L'Oréal), AI.PA (Air Liquide), TTE.PA (TotalEnergies), SAN.PA (Sanofi)<br><br>
-            <strong>3 façons de remplir les prix :</strong><br>
-            1️⃣ <strong>API Automatique</strong> : Symbole avec .PA et cliquez "Récupérer" (limité)<br>
-            2️⃣ <strong>Import CSV</strong> : Téléchargez depuis <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a><br>
-            3️⃣ <strong>Manuel</strong> : Saisissez directement les prix
-        `;
-    }
-}
-
-/**
- * Met à jour le symbole d'une action
- * @param {string} actionId - ID de l'action
- * @param {string} symbol - Symbole boursier
- */
-function updateSymbol(actionId, symbol) {
-    actions[actionId].symbol = symbol.trim().toUpperCase();
-    
-    // Auto-détection du marché basé sur le suffixe
-    if (symbol.endsWith('.PA')) {
-        const marketSelect = document.getElementById(`market-${actionId}`);
-        if (marketSelect && marketSelect.value !== 'PARIS') {
-            marketSelect.value = 'PARIS';
-            updateMarket(actionId, 'PARIS');
-        }
-    }
-}
-
-/**
- * Met à jour le prix initial d'une action
- * @param {string} actionId - ID de l'action
- * @param {string} price - Prix initial
- */
-function updateInitialPrice(actionId, price) {
-    actions[actionId].initialPrice = parseFloat(price);
-}
-
-/**
- * Supprime une action du portefeuille
- * @param {string} actionId - ID de l'action à supprimer
- */
-function removeAction(actionId) {
-    if (Object.keys(actions).length <= 1) {
-        showError('⚠️ Vous devez avoir au moins une action');
-        return;
-    }
-
-    if (confirm(`Êtes-vous sûr de vouloir supprimer "${actions[actionId].name}" ?`)) {
-        delete actions[actionId];
-        document.getElementById(`tab-${actionId}`).remove();
-        document.getElementById(`content-${actionId}`).remove();
-        
-        // Activer une autre action
-        const firstActionId = Object.keys(actions)[0];
-        switchToAction(firstActionId);
-    }
-}
-
-// ============================================
-// GESTION DES OBSERVATIONS
-// ============================================
-
-/**
- * Ajoute une observation à une action
- * @param {string} actionId - ID de l'action
- */
-function addObservationToAction(actionId) {
-    const action = actions[actionId];
-    const obsCount = action.observations.length + 1;
-    const obsId = `${actionId}-obs-${obsCount}`;
-    
-    const container = document.getElementById(`observations-${actionId}`);
-    
-    const row = document.createElement('div');
-    row.className = 'observation-row';
-    row.id = obsId;
-    
-    // Calculer la date (3 mois à partir d'aujourd'hui pour chaque observation)
-    const date = new Date();
-    date.setMonth(date.getMonth() + (obsCount * 3));
-    const dateStr = date.toISOString().split('T')[0];
-    
-    row.innerHTML = `
-        <div class="label">T${obsCount} (3 mois)</div>
-        <div class="input-group" style="margin: 0;">
-            <input type="date" id="date-${obsId}" value="${dateStr}">
-        </div>
-        <div class="input-group" style="margin: 0;">
-            <input type="number" id="price-${obsId}" step="0.01" min="0" placeholder="Prix (€)">
-        </div>
-        <button class="btn-remove" onclick="removeObservation('${actionId}', '${obsId}')">✕</button>
-    `;
-    
-    container.appendChild(row);
-    action.observations.push(obsId);
-}
-
-/**
- * Supprime une observation
- * @param {string} actionId - ID de l'action
- * @param {string} obsId - ID de l'observation
- */
-function removeObservation(actionId, obsId) {
-    const row = document.getElementById(obsId);
-    if (row) {
-        row.remove();
-        const action = actions[actionId];
-        action.observations = action.observations.filter(id => id !== obsId);
-    }
-}
-
-// ============================================
-// RÉCUPÉRATION AUTOMATIQUE DES PRIX
-// ============================================
-
-/**
- * Récupère les prix de clôture via API
- * @param {string} actionId - ID de l'action
- */
-async function fetchStockPrices(actionId) {
-    const symbolInput = document.getElementById(`symbol-${actionId}`);
-    const symbol = symbolInput.value.trim().toUpperCase();
-    
-    if (!symbol) {
-        showError('⚠️ Veuillez entrer un symbole boursier');
-        return;
-    }
-
-    const action = actions[actionId];
-    if (action.observations.length === 0) {
-        showError('⚠️ Veuillez d\'abord ajouter des dates d\'observation');
-        return;
-    }
-
-    const fetchBtn = document.getElementById(`fetch-btn-${actionId}`);
-    const originalText = fetchBtn.innerHTML;
-    fetchBtn.disabled = true;
-    fetchBtn.innerHTML = '<span class="loading"></span> Récupération...';
-
-    try {
-        const datesToFetch = [];
-        action.observations.forEach(obsId => {
-            const dateInput = document.getElementById(`date-${obsId}`);
-            if (dateInput && dateInput.value) {
-                datesToFetch.push({
-                    obsId: obsId,
-                    date: dateInput.value
-                });
-            }
-        });
-
-        let successCount = 0;
-        let errorCount = 0;
-
-        for (const item of datesToFetch) {
-            try {
-                const price = await fetchStockPriceForDate(symbol, item.date);
-                
-                if (price) {
-                    const priceInput = document.getElementById(`price-${item.obsId}`);
-                    if (priceInput) {
-                        priceInput.value = price.toFixed(2);
-                        successCount++;
-                    }
-                } else {
-                    errorCount++;
-                }
-                
-                await new Promise(resolve => setTimeout(resolve, 500));
-                
-            } catch (error) {
-                console.error(`Erreur pour ${item.date}:`, error);
-                errorCount++;
-            }
-        }
-
-        if (successCount > 0) {
-            showSuccess(actionId, `✅ ${successCount} prix récupéré${successCount > 1 ? 's' : ''} avec succès !`);
-        }
-        
-        if (errorCount > 0) {
-            showError(`⚠️ ${errorCount} prix non disponible${errorCount > 1 ? 's' : ''} - vérifiez les dates ou le symbole`);
-        }
-
-    } catch (error) {
-        console.error('Erreur:', error);
-        showError('❌ Erreur lors de la récupération des données. Vérifiez le symbole et réessayez.');
-    } finally {
-        fetchBtn.disabled = false;
-        fetchBtn.innerHTML = originalText;
-    }
-}
-
-/**
- * Récupère le prix de clôture pour une date donnée via API Alpha Vantage
- * @param {string} symbol - Symbole boursier
- * @param {string} date - Date au format YYYY-MM-DD
- * @returns {Promise<number|null>} Prix de clôture ou null
- */
-async function fetchStockPriceForDate(symbol, date) {
-    try {
-        data = await fetchFromAlphaAvantageAPI(symbol, date);
-        
-        if(isNaN(data) || data == null ){
-            data = await fetchFromYahooAPI(symbol, date);
-        }
-        if(isNaN(data) || data == null ){
-            data = await fetchFromYfAPI(symbol, date);
-        }
-        if(isNaN(data) || data == null ){
-            data = await fetchFromAlphaAvantageAPI(symbol, date);
-        }
-        if(isNaN(data) || data == null ){
-            data = await fetchFromPolygonAPI(symbol, date);
-        }
-
-        return data;
-           
-    } catch (error) {
-        console.error(`Erreur pour ${symbol} à ${date}:`, error);
-        
-        try {
-            return await fetchFromPolygonAPI(symbol, date);
-        } catch (e) {
-            console.error('Fallback API échoué:', e);
-            return null;
-        }
-    }
-}
-
-/**
- * Récupère le prix de clôture d'une action depuis Yahoo Finance
- * @param {string} symbol - Symbole boursier (ex: AAPL, MSFT, MC.PA)
- * @param {string} date - Date au format YYYY-MM-DD
- * @returns {Promise<number|null>} Prix de clôture ou null
- */
-async function fetchFromYahooAPI(symbol, date) {
-    try {
-        // Convertir la date en timestamps Unix
-        const targetDate = new Date(date);
-        const period1 = Math.floor(targetDate.getTime() / 1000) - 86400; // 1 jour avant
-        const period2 = Math.floor(targetDate.getTime() / 1000) + 86400; // 1 jour après
-        
-        // URL de l'API Yahoo Finance v8
-                // Utiliser un proxy CORS public
-        const proxyUrl = 'https://api.allorigins.win/raw?url=';
-        const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${period1}&period2=${period2}&interval=1d`;
-        const url = proxyUrl + encodeURIComponent(yahooUrl);
-           
-        const response = await fetch(url, {
-            method: 'GET',
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-            }
-        });
-        
-        if (!response.ok) {
-            console.error(`Erreur HTTP: ${response.status}`);
-            return null;
-        }
-        
-        const data = await response.json();
-        
-        // Vérifier si les données sont présentes
-        if (!data.chart || !data.chart.result || data.chart.result.length === 0) {
-            console.error('Aucune donnée disponible');
-            return null;
-        }
-        
-        const result = data.chart.result[0];
-        
-        // Extraire les prix de clôture
-        const closePrices = result.indicators.quote[0].close;
-        const timestamps = result.timestamp;
-        
-        if (!closePrices || closePrices.length === 0) {
-            console.error('Aucun prix de clôture trouvé');
-            return null;
-        }
-        
-        // Trouver le prix le plus proche de la date demandée
-        const targetTimestamp = Math.floor(targetDate.getTime() / 1000);
-        let closestIndex = 0;
-        let minDiff = Math.abs(timestamps[0] - targetTimestamp);
-        
-        for (let i = 1; i < timestamps.length; i++) {
-            const diff = Math.abs(timestamps[i] - targetTimestamp);
-            if (diff < minDiff) {
-                minDiff = diff;
-                closestIndex = i;
-            }
-        }
-        
-        const closePrice = closePrices[closestIndex];
-        
-        if (closePrice === null || closePrice === undefined) {
-            console.error('Prix de clôture null');
-            return null;
-        }
-        
-        console.log(`Prix trouvé pour ${symbol} le ${date}: ${closePrice}`);
-        return closePrice;
-        
-    } catch (error) {
-        console.error(`Erreur pour ${symbol} à ${date}:`, error);
-        return null;
-    }
-}
-
-/**
- * Récupère le prix de clôture d'une action depuis Yahoo Finance
- * @param {string} symbol - Symbole boursier (ex: AAPL, MSFT, MC.PA)
- * @param {string} date - Date au format YYYY-MM-DD
- * @returns {Promise<number|null>} Prix de clôture ou null
- */
-async function fetchFromYfAPI(symbol, date) {
-    try {
-        // API publique basée sur yfinance
-        const url = `https://yfapi.net/v6/finance/quote?region=US&lang=en&symbols=${symbol}`;
-        
-        const response = await fetch(url, {
-            headers: {
-                'x-api-key': 'VOTRE_CLE_API' // Obtenez une clé sur rapidapi.com
-            }
-        });
-        
-        const data = await response.json();
-        
-        if (data.quoteResponse && data.quoteResponse.result.length > 0) {
-            return data.quoteResponse.result[0].regularMarketPrice;
-        }
-        
-        return null;
-        
-    } catch (error) {
-        console.error('Erreur:', error);
-        return null;
-    }
-}
-
-/**
- * API alternative alphavantage.co
- * @param {string} symbol - Symbole boursier
- * @param {string} date - Date au format YYYY-MM-DD
- * @returns {Promise<number|null>} Prix de clôture ou null
- */
-async function fetchFromAlphaAvantageAPI(symbol, date) {
-    const API_KEY = 'Z34O3KCB7X8NX07I'; //'demo'; // Clé démo - limitée à certains symboles
-    
-    try {
-        const targetDate = new Date(date);
-        const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${symbol}&apikey=${API_KEY}&outputsize=compact`;
-        
-        const response = await fetch(url);
-        
-        if (!response.ok) {
-            console.error('Erreur HTTP:', response.status);
-            return null;
-        }
-        
-        const data = await response.json();
-        
-        if (data['Error Message']) {
-            console.error('Erreur API:', data['Error Message']);
-            return null;
-        }
-        
-        if (data['Note']) {
-            console.warn('Limite API atteinte:', data['Note']);
-            return null;
-        }
-        
-        const timeSeries = data['Time Series (Daily)'];
-        
-        if (!timeSeries) {
-            console.error('Pas de données disponibles');
-            return null;
-        }
-        
-        const dateStr = date;
-        
-        // Essayer la date exacte
-        if (timeSeries[dateStr]) {
-            const closePrice = parseFloat(timeSeries[dateStr]['4. close']);
-            return closePrice;
-        }
-        
-        // Sinon, chercher la date la plus proche
-        const dates = Object.keys(timeSeries).sort().reverse();
-        const targetTimestamp = targetDate.getTime();
-        
-        let closestDate = null;
-        let minDiff = Infinity;
-        
-        for (const d of dates) {
-            const currentDate = new Date(d);
-            const diff = Math.abs(currentDate.getTime() - targetTimestamp);
-            
-            if (diff < 7 * 24 * 60 * 60 * 1000 && diff < minDiff) {
-                minDiff = diff;
-                closestDate = d;
-            }
-        }
-        
-        if (closestDate && timeSeries[closestDate]) {
-            const closePrice = parseFloat(timeSeries[closestDate]['4. close']);
-            console.log(`Date demandée: ${dateStr}, date trouvée: ${closestDate}`);
-            return closePrice;
-        }
-        
-        return null;
-        
-    } catch (error) {
-        console.error(`Erreur pour ${symbol} à ${date}:`, error);
-        
-        try {
-            return await fetchFromPolygonAPI(symbol, date);
-        } catch (e) {
-            console.error('Fallback API échoué:', e);
-            return null;
-        }
-    }
-}
-
-/**
- * API alternative Polygon.io
- * @param {string} symbol - Symbole boursier
- * @param {string} date - Date au format YYYY-MM-DD
- * @returns {Promise<number|null>} Prix de clôture ou null
- */
-async function fetchFromPolygonAPI(symbol, date) {
-    try {
-        const url = `https://api.polygon.io/v1/open-close/${symbol}/${date}?adjusted=true&apiKey=demo`;
-        
-        const response = await fetch(url);
-        
-        if (!response.ok) {
-            return null;
-        }
-        
-        const data = await response.json();
-        
-        if (data.close) {
-            return data.close;
-        }
-        
-        return null;
-    } catch (error) {
-        console.error('Polygon API error:', error);
-        return null;
-    }
-}
-
-// ============================================
-// IMPORT CSV
-// ============================================
-
-/**
- * Importe les prix depuis un fichier CSV
- * @param {string} actionId - ID de l'action
- * @param {Event} event - Événement de changement de fichier
- */
-function importCSV(actionId, event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    
-    reader.onload = function(e) {
-        try {
-            const text = e.target.result;
-            const lines = text.split('\n');
-            
-            let successCount = 0;
-            
-            for (let i = 1; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (!line) continue;
-                
-                const parts = line.split(/[,;]/);
-                if (parts.length >= 2) {
-                    const date = parts[0].trim();
-                    const price = parseFloat(parts[1].trim());
-                    
-                    if (date && !isNaN(price)) {
-                        const action = actions[actionId];
-                        for (const obsId of action.observations) {
-                            const dateInput = document.getElementById(`date-${obsId}`);
-                            if (dateInput && dateInput.value === date) {
-                                const priceInput = document.getElementById(`price-${obsId}`);
-                                if (priceInput) {
-                                    priceInput.value = price.toFixed(2);
-                                    successCount++;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            
-            if (successCount > 0) {
-                showSuccess(actionId, `✅ ${successCount} prix importé${successCount > 1 ? 's' : ''} avec succès !`);
-            } else {
-                showError('⚠️ Aucune correspondance trouvée. Vérifiez le format du CSV (Date,Prix)');
-            }
-            
-        } catch (error) {
-            console.error('Erreur import CSV:', error);
-            showError('❌ Erreur lors de la lecture du fichier CSV');
-        }
-    };
-    
-    reader.readAsText(file);
-}
-
-// ============================================
-// CALCULS DE RENDEMENT
-// ============================================
-
-/**
- * Calcule le rendement de toutes les actions
- */
-function calculateAll() {
-    const allResults = {};
-    let hasValidData = false;
-    let totalAvgReturn = 0;
-    let totalActions = 0;
-    let totalObservations = 0;
-
-    for (const [actionId, action] of Object.entries(actions)) {
-        const result = calculateAction(actionId);
-        if (result) {
-            allResults[actionId] = result;
-            hasValidData = true;
-            totalAvgReturn += result.avgReturn;
-            totalActions++;
-            totalObservations += result.observations.length;
-        }
-    }
-
-    if (!hasValidData) {
-        showError('⚠️ Veuillez remplir au moins une action avec des observations valides');
-        return;
-    }
-
-    const portfolioAvgReturn = totalAvgReturn / totalActions;
-
-    displayAllResults(allResults, portfolioAvgReturn, totalActions, totalObservations);
-}
-
-/**
- * Calcule le rendement d'une action
- * @param {string} actionId - ID de l'action
- * @returns {Object|null} Résultats du calcul ou null
- */
-function calculateAction(actionId) {
-    const action = actions[actionId];
-    
-    const initialPriceInput = document.getElementById(`initial-price-${actionId}`);
-    const initialPrice = parseFloat(initialPriceInput.value);
-    
-    if (!initialPrice || initialPrice <= 0) {
-        return null;
-    }
-
-    const observations = [];
-    
-    action.observations.forEach((obsId, index) => {
-        const dateInput = document.getElementById(`date-${obsId}`);
-        const priceInput = document.getElementById(`price-${obsId}`);
-        
-        if (dateInput && priceInput && priceInput.value) {
-            const price = parseFloat(priceInput.value);
-            if (price > 0) {
-                observations.push({
-                    date: dateInput.value,
-                    price: price,
-                    quarter: index + 1
-                });
-            }
-        }
-    });
-
-    if (observations.length === 0) {
-        return null;
-    }
-
-    observations.sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    let totalReturn = 0;
-    const details = [];
-
-    observations.forEach(obs => {
-        const variation = obs.price - initialPrice;
-        const returnPercent = ((obs.price - initialPrice) / initialPrice) * 100;
-        
-        totalReturn += returnPercent;
-        
-        details.push({
-            date: obs.date,
-            price: obs.price,
-            variation: variation,
-            returnPercent: returnPercent
-        });
-    });
-
-    const avgReturn = totalReturn / observations.length;
-    const totalGain = (avgReturn / 100) * initialPrice;
 
     return {
-        actionName: action.name,
-        initialPrice: initialPrice,
-        avgReturn: avgReturn,
-        totalGain: totalGain,
-        observations: details
+      label:           u.name,
+      data,
+      borderColor:     u.color,
+      backgroundColor: 'transparent',
+      borderWidth:     u.worstOf ? 2.5 : 1.8,
+      tension:         0.35,
+      pointRadius:     0
     };
+  });
+
+  return { labels, datasets };
 }
 
-// ============================================
-// AFFICHAGE DES RÉSULTATS
-// ============================================
-
 /**
- * Affiche tous les résultats
- * @param {Object} allResults - Résultats de toutes les actions
- * @param {number} portfolioAvgReturn - Rendement moyen du portefeuille
- * @param {number} totalActions - Nombre d'actions
- * @param {number} totalObservations - Nombre total d'observations
+ * Construit ou reconstruit le graphique Chart.js.
+ * @param {Object} product
  */
-function displayAllResults(allResults, portfolioAvgReturn, totalActions, totalObservations) {
-    // Résumé du portefeuille
-    if (totalActions > 1) {
-        document.getElementById('portfolio-summary').style.display = 'block';
-        
-        const portfolioReturnEl = document.getElementById('portfolio-avg-return');
-        portfolioReturnEl.textContent = portfolioAvgReturn.toFixed(2) + '%';
-        
-        document.getElementById('portfolio-action-count').textContent = totalActions;
-        document.getElementById('portfolio-obs-count').textContent = totalObservations;
-    } else {
-        document.getElementById('portfolio-summary').style.display = 'none';
+function buildChart(product) {
+  const ctx = document.getElementById('perfChart').getContext('2d');
+  if (perfChartInst) perfChartInst.destroy();
+
+  const { labels, datasets } = generatePerfData(product, currentPeriod);
+
+  perfChartInst = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          mode:            'index',
+          intersect:       false,
+          backgroundColor: 'rgba(13,27,42,0.95)',
+          borderColor:     'rgba(43,150,200,0.4)',
+          borderWidth:     1,
+          titleColor:      '#8ba3b8',
+          bodyColor:       '#f0f5fa',
+          titleFont:       { family: "'DM Mono', monospace", size: 10 },
+          bodyFont:        { family: "'DM Mono', monospace", size: 11 },
+          callbacks: {
+            label: ctx =>
+              ` ${ctx.dataset.label.split(' ').slice(0, 2).join(' ')}: ${ctx.parsed.y.toFixed(1)}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid:  { color: 'rgba(43,90,130,0.15)', drawBorder: false },
+          ticks: { color: '#8ba3b8', font: { family: "'DM Mono',monospace", size: 9 }, maxTicksLimit: 8 }
+        },
+        y: {
+          grid:  { color: 'rgba(43,90,130,0.15)', drawBorder: false },
+          ticks: {
+            color:    '#8ba3b8',
+            font:     { family: "'DM Mono',monospace", size: 9 },
+            callback: v => v.toFixed(0)
+          }
+        }
+      }
     }
-
-    const container = document.getElementById('all-results-container');
-    container.innerHTML = '';
-
-    for (const [actionId, result] of Object.entries(allResults)) {
-        const action = actions[actionId];
-        const currencySymbol = MARKETS[action.market].symbol;
-        const marketFlag = action.market === 'US' ? '🇺🇸' : '🇫🇷';
-        
-        const actionResult = document.createElement('div');
-        actionResult.style.marginBottom = '40px';
-        
-        actionResult.innerHTML = `
-            <h3 style="color: #667eea; margin-bottom: 20px; font-size: 1.3em;">
-                📊 ${result.actionName} ${marketFlag} ${action.currency}
-            </h3>
-            
-            <div class="result-grid">
-                <div class="result-card">
-                    <div class="label">Prix Initial</div>
-                    <div class="value">${result.initialPrice.toFixed(2)} ${currencySymbol}</div>
-                </div>
-                <div class="result-card">
-                    <div class="label">Rendement Moyen</div>
-                    <div class="value ${result.avgReturn >= 0 ? 'positive' : 'negative'}">
-                        ${result.avgReturn.toFixed(2)}%
-                    </div>
-                </div>
-                <div class="result-card">
-                    <div class="label">Gain/Perte Total</div>
-                    <div class="value ${result.totalGain >= 0 ? 'positive' : 'negative'}">
-                        ${result.totalGain >= 0 ? '+' : ''}${result.totalGain.toFixed(2)} ${currencySymbol}
-                    </div>
-                </div>
-                <div class="result-card">
-                    <div class="label">Observations</div>
-                    <div class="value">${result.observations.length}</div>
-                </div>
-            </div>
-
-            <div class="details-table" style="margin-top: 20px;">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Prix observé (${currencySymbol})</th>
-                            <th>Variation (${currencySymbol})</th>
-                            <th>Rendement (%)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${result.observations.map(detail => {
-                            const dateFormatted = new Date(detail.date).toLocaleDateString('fr-FR', {
-                                year: 'numeric',
-                                month: 'long',
-                                day: 'numeric'
-                            });
-                            
-                            const variationClass = detail.variation >= 0 ? 'gain' : 'loss';
-                            const returnClass = detail.returnPercent >= 0 ? 'gain' : 'loss';
-                            
-                            return `
-                                <tr>
-                                    <td>${dateFormatted}</td>
-                                    <td>${detail.price.toFixed(2)} ${currencySymbol}</td>
-                                    <td class="${variationClass}">
-                                        ${detail.variation >= 0 ? '+' : ''}${detail.variation.toFixed(2)} ${currencySymbol}
-                                    </td>
-                                    <td class="${returnClass}">
-                                        ${detail.returnPercent >= 0 ? '+' : ''}${detail.returnPercent.toFixed(2)}%
-                                    </td>
-                                </tr>
-                            `;
-                        }).join('')}
-                    </tbody>
-                </table>
-            </div>
-        `;
-        
-        container.appendChild(actionResult);
-    }
-
-    document.getElementById('results').classList.add('show');
-    document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-// ============================================
-// UTILITAIRES
-// ============================================
-
-/**
- * Affiche un message d'erreur
- * @param {string} message - Message à afficher
- */
-function showError(message) {
-    const errorDiv = document.getElementById('error');
-    errorDiv.textContent = message;
-    errorDiv.classList.add('show');
-    setTimeout(() => {
-        errorDiv.classList.remove('show');
-    }, 5000);
+  });
 }
 
 /**
- * Affiche un message de succès
- * @param {string} actionId - ID de l'action
- * @param {string} message - Message à afficher
+ * Construit la légende du graphique.
+ * @param {Object} product
  */
-function showSuccess(actionId, message) {
-    const successDiv = document.getElementById(`success-${actionId}`);
-    successDiv.textContent = message;
-    successDiv.classList.add('show');
-    setTimeout(() => {
-        successDiv.classList.remove('show');
-    }, 5000);
+function buildLegend(product) {
+  const el = document.getElementById('chartLegend');
+  el.innerHTML = product.underlyings
+    .map(u => `
+      <div class="legend-item">
+        <div class="legend-dot" style="background:${u.color}"></div>
+        ${u.name.split(' ').slice(0, 3).join(' ')}${u.worstOf ? ' ★' : ''}
+      </div>
+    `)
+    .join('');
 }
+
+// ── UNDERLYINGS TABLE ────────────────────────────────────────
+
+/**
+ * Construit la table des sous-jacents.
+ * @param {Object} product
+ */
+function buildUnderTable(product) {
+  const t = document.getElementById('underTable');
+
+  const thead = `
+    <thead><tr>
+      <th style="text-align:left">Sous-jacent</th>
+      <th>Niveau initial</th>
+      <th>Performance</th>
+      <th>Dernier prix</th>
+      <th>Barrière capital</th>
+      <th>Distance barrière</th>
+      <th>Barrière coupon</th>
+    </tr></thead>`;
+
+  const rows = product.underlyings.map(u => {
+    const distColor = u.distBarrier > 40
+      ? 'var(--green)'
+      : u.distBarrier > 20
+        ? 'var(--amber)'
+        : 'var(--red)';
+
+    return `
+      <tr>
+        <td>
+          <div class="ticker-badge">
+            <div class="ticker-dot" style="background:${u.color}"></div>
+            ${u.name}
+            ${u.worstOf ? '<span class="worst-of-badge">W</span>' : ''}
+          </div>
+        </td>
+        <td>${u.initLvl.toLocaleString('fr-FR')}</td>
+        <td class="${u.perf >= 0 ? 'perf-pos' : 'perf-neg'}">
+          ${u.perf >= 0 ? '+' : ''}${u.perf.toFixed(2)}%
+        </td>
+        <td>${u.lastPx.toLocaleString('fr-FR')}</td>
+        <td>${u.capBarrier.toLocaleString('fr-FR')}</td>
+        <td>
+          <div class="dist-bar-wrap">
+            ${u.distBarrier.toFixed(2)}%
+            <div class="dist-bar">
+              <div class="dist-bar-fill"
+                   style="width:${Math.min(100, u.distBarrier)}%;background:${distColor}">
+              </div>
+            </div>
+          </div>
+        </td>
+        <td>${u.cpnBarrier.toLocaleString('fr-FR')}</td>
+      </tr>`;
+  }).join('');
+
+  t.innerHTML = thead + `<tbody>${rows}</tbody>`;
+}
+
+// ── CHRONOLOGY ───────────────────────────────────────────────
+
+/**
+ * Construit la table de chronologie des coupons.
+ * @param {Object} product
+ */
+function buildChrono(product) {
+  const tbody = document.getElementById('chronoBody');
+
+  tbody.innerHTML = product.chronology.map(r => {
+    const dotClass = r.isMaturity ? 'badge-mat' : 'badge-obs';
+    const sLabel   = r.status === 'past' ? 'Payé' : r.status === 'next' ? 'Prochain' : 'En attente';
+    const cpnColor = (r.status === 'past' && r.coupon !== '0.00%')
+      ? 'var(--green)' : 'var(--slate-light)';
+
+    return `
+      <tr>
+        <td><div class="play-btn">▶</div></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:5px;justify-content:center">
+            <div class="chrono-dot ${dotClass}"></div>${r.obs}
+          </div>
+        </td>
+        <td>${r.pay}</td>
+        <td style="color:var(--slate-light)">${r.autocall}</td>
+        <td style="color:var(--slate)">${r.cpnBar}</td>
+        <td>
+          <span class="status-badge status-${r.status}">${sLabel}</span>
+        </td>
+        <td style="color:${cpnColor}">${r.coupon}</td>
+      </tr>`;
+  }).join('');
+}
+
+// ── STATS ────────────────────────────────────────────────────
+
+/**
+ * Construit la grille des indicateurs de risque.
+ * @param {Object} product
+ */
+function buildStats(product) {
+  const el = document.getElementById('statsRow');
+  el.innerHTML = product.stats.map(s => `
+    <div class="stat-box">
+      <div class="stat-box-label">${s.label}</div>
+      <div class="stat-box-value ${s.cls || ''}">${s.value}</div>
+    </div>
+  `).join('');
+}
+
+// ── KPI ──────────────────────────────────────────────────────
+
+/**
+ * Met à jour les 4 cartes KPI avec les données du produit sélectionné.
+ * @param {Object} p
+ */
+function updateKPIs(p) {
+  document.getElementById('pName').textContent      = p.name;
+  document.getElementById('pISIN').textContent      = p.isin;
+  document.getElementById('pCurrency').textContent  = p.currency;
+
+  document.getElementById('kpiCoupon').textContent  = p.coupon + '% p.a.';
+  document.getElementById('kpiOcc').textContent     = p.occ;
+  document.getElementById('kpiFreq').textContent    = p.freq;
+  document.getElementById('kpiPaid').textContent    = p.paid;
+
+  document.getElementById('kpiMat').textContent     = p.mat;
+  document.getElementById('kpiEmit').textContent    = p.emit;
+  document.getElementById('kpiStrike').textContent  = p.strike;
+  document.getElementById('kpiFinal').textContent   = p.final;
+
+  document.getElementById('kpiProt').textContent     = p.prot + ' ' + p.protType;
+  document.getElementById('kpiProtType').textContent = p.protType;
+  document.getElementById('kpiBasket').textContent   = p.basket;
+
+  document.getElementById('kpiEmetteur').textContent = p.emetteur;
+  document.getElementById('kpiSettle').textContent   = p.settle;
+  document.getElementById('kpiBidAsk').textContent   = p.bidAsk;
+  document.getElementById('kpiBought').textContent   = p.bought;
+}
+
+// ── PRODUCT SELECTOR ─────────────────────────────────────────
+
+/** Reconstruit le <select> de produits. */
+function buildSelector() {
+  const sel = document.getElementById('productSel');
+  sel.innerHTML = PRODUCTS
+    .map(p => `<option value="${p.id}">${p.name.substring(0, 50)}… (${p.currency})</option>`)
+    .join('');
+}
+
+/**
+ * Change le produit affiché.
+ * @param {number|string} id
+ */
+function selectProduct(id) {
+  currentProduct = PRODUCTS.find(p => p.id == id) || PRODUCTS[0];
+  renderAll();
+}
+
+/** Rafraîchit l'intégralité du dashboard. */
+function renderAll() {
+  updateKPIs(currentProduct);
+  buildUnderTable(currentProduct);
+  buildChrono(currentProduct);
+  buildStats(currentProduct);
+  buildLegend(currentProduct);
+  buildChart(currentProduct);
+}
+
+// ── PERIOD FILTER ────────────────────────────────────────────
+
+/**
+ * Change la période du graphique.
+ * @param {string} p   - '3m' | '6m' | '1y' | 'all'
+ * @param {HTMLElement} btn
+ */
+function setPeriod(p, btn) {
+  currentPeriod = p;
+  ['btn3m', 'btn6m', 'btn1y', 'btnAll'].forEach(id => {
+    document.getElementById(id).classList.remove('active');
+  });
+  btn.classList.add('active');
+  buildChart(currentProduct);
+}
+
+// ── MODAL ────────────────────────────────────────────────────
+
+function openModal()  { document.getElementById('modalOverlay').classList.add('open'); }
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+/** Crée un nouveau produit depuis le formulaire et l'ajoute au portefeuille. */
+function addProduct() {
+  const name       = document.getElementById('fName').value.trim();
+  const isin       = document.getElementById('fISIN').value.trim();
+  const coupon     = parseFloat(document.getElementById('fCoupon').value) || 0;
+  const freq       = document.getElementById('fFreq').value;
+  const mat        = document.getElementById('fMat').value || 5;
+  const prot       = document.getElementById('fProt').value || 60;
+  const emit       = document.getElementById('fEmit').value;
+  const emetteur   = document.getElementById('fEmetteur').value;
+  const currency   = document.getElementById('fCurrency').value;
+  const basket     = document.getElementById('fBasket').value;
+  const underStr   = document.getElementById('fUnderlying').value;
+
+  if (!name || !isin) { alert('Nom et ISIN requis.'); return; }
+
+  // Sous-jacents depuis la chaîne CSV
+  const underlyings = underStr.split(',').map((s, i) => ({
+    name:        s.trim(),
+    color:       COLORS[i % COLORS.length],
+    initLvl:     100,
+    perf:        0,
+    lastPx:      100,
+    capBarrier:  60,
+    distBarrier: 40,
+    cpnBarrier:  80,
+    worstOf:     i === 0
+  }));
+
+  // Dates
+  const emitDate = emit ? new Date(emit) : new Date();
+  const matDate  = new Date(emitDate);
+  matDate.setFullYear(matDate.getFullYear() + parseInt(mat));
+
+  const newP = {
+    id:       Date.now(),
+    name, isin, currency,
+    coupon, freq, occ: "Conditionnel", paid: "0.00%",
+    mat:      mat + ' ans',
+    emit:     emitDate.toLocaleDateString('fr-FR'),
+    strike:   emitDate.toLocaleDateString('fr-FR'),
+    final:    matDate.toLocaleDateString('fr-FR'),
+    prot:     prot + '%', protType: "Européenne", basket,
+    emetteur, settle: "Espèces", bidAsk: "—", bought: "100%",
+    underlyings,
+    chronology: [],
+    stats: [
+      { label: "Rendement actuel", value: coupon + '%', cls: "gold" },
+      { label: "P&L latent",       value: "0.00%",      cls: ""     },
+      { label: "Jours restants",   value: "—",           cls: ""     },
+      { label: "Proch. coupon",    value: "—",           cls: ""     },
+      { label: "Montant investit", value: "—",           cls: ""     },
+      { label: "Valeur actuelle",  value: "—",           cls: ""     }
+    ]
+  };
+
+  // Génération automatique de la chronologie des coupons
+  const qtrMs  = freq === 'Trimestrielle' ? 3 : freq === 'Semestrielle' ? 6 : freq === 'Mensuelle' ? 1 : 12;
+  const cpnAmt = ((coupon / 100) * (qtrMs / 12)).toFixed(2) + '%';
+  let obs      = new Date(emitDate);
+
+  for (let i = 0; i < Math.floor((parseInt(mat) * 12) / qtrMs); i++) {
+    obs.setMonth(obs.getMonth() + qtrMs);
+    const pay    = new Date(obs);
+    pay.setDate(pay.getDate() + 15);
+    const status = obs < new Date() ? 'past' : i === 0 ? 'next' : 'future';
+
+    newP.chronology.push({
+      obs:      obs.toLocaleDateString('fr-FR'),
+      pay:      pay.toLocaleDateString('fr-FR'),
+      autocall: "100.00%",
+      cpnBar:   "N/A",
+      status,
+      coupon:   cpnAmt
+    });
+  }
+
+  PRODUCTS.push(newP);
+  buildSelector();
+  document.getElementById('productSel').value = newP.id;
+  currentProduct = newP;
+  renderAll();
+  closeModal();
+}
+
+// ── NAVIGATION ───────────────────────────────────────────────
+
+/**
+ * Active l'onglet de navigation sélectionné.
+ * @param {HTMLElement} el
+ */
+function setTab(el) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ── WORST OF TOGGLE ──────────────────────────────────────────
+
+/**
+ * Active/désactive le filtre Worst Of.
+ * @param {HTMLElement} btn
+ */
+function toggleWorstOf(btn) {
+  btn.classList.toggle('active');
+}
+
+// ── INIT ─────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  // Fermer la modale en cliquant en dehors
+  document.getElementById('modalOverlay').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+
+  // Horloge
+  tick();
+  setInterval(tick, 1000);
+
+  // Chargement initial
+  buildSelector();
+  renderAll();
+});
