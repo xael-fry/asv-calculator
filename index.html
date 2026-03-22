@@ -12,9 +12,7 @@
 </head>
 <body>
 
-  <!-- ═══════════════════════════════════════════════
-       HEADER
-  ═══════════════════════════════════════════════ -->
+  <!-- HEADER -->
   <header class="app-header">
     <div class="header-top">
       <div class="brand">
@@ -44,9 +42,7 @@
     </nav>
   </header>
 
-  <!-- ═══════════════════════════════════════════════
-       PRODUCT BAND
-  ═══════════════════════════════════════════════ -->
+  <!-- PRODUCT BAND -->
   <div class="product-band">
     <div class="product-selector">
       <select class="product-select" id="productSel" onchange="selectProduct(this.value)"></select>
@@ -65,9 +61,7 @@
     </div>
   </div>
 
-  <!-- ═══════════════════════════════════════════════
-       KPI ROW
-  ═══════════════════════════════════════════════ -->
+  <!-- KPI ROW -->
   <div class="kpi-row">
     <div class="kpi-card">
       <div class="kpi-label">Coupon annuel</div>
@@ -106,9 +100,7 @@
     </div>
   </div>
 
-  <!-- ═══════════════════════════════════════════════
-       MAIN CONTENT
-  ═══════════════════════════════════════════════ -->
+  <!-- MAIN CONTENT -->
   <main class="content fade-in">
 
     <!-- Sous-jacents -->
@@ -117,7 +109,7 @@
         <span>Sous-jacents</span>
         <div class="section-actions">
           <button class="mini-btn active" onclick="toggleWorstOf(this)">Worst Of actif</button>
-          <button class="mini-btn" onclick="openUnderEditor()" style="color:var(--teal-bright);border-color:var(--teal-bright)">✎ Éditer les sous-jacents</button>
+          <button class="mini-btn" onclick="openUnderEditor()" style="color:var(--teal-bright);border-color:var(--teal-bright)">✎ Sous-jacents</button>
         </div>
       </div>
       <table class="underlyings-table" id="underTable"></table>
@@ -125,6 +117,7 @@
 
     <!-- Performance & Chronologie -->
     <div class="grid-2col">
+
       <section class="section">
         <div class="section-header">
           <span>Performance historique</span>
@@ -142,32 +135,32 @@
       <section class="section">
         <div class="section-header">
           <span>Chronologie des coupons</span>
-          <div class="chrono-legend">
-            <div class="chrono-dot badge-obs"></div><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Observation</span>
-            <div class="chrono-dot badge-auto"></div><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Autocall</span>
-            <div class="chrono-dot badge-mat"></div><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Maturité</span>
+          <div class="section-actions">
+            <div class="chrono-legend">
+              <div class="chrono-dot badge-obs"></div><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Obs.</span>
+              <div class="chrono-dot badge-auto"></div><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Autocall</span>
+              <div class="chrono-dot badge-mat"></div><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--slate)">Maturité</span>
+            </div>
+            <button class="mini-btn" onclick="openChronoEditor()" style="color:var(--amber);border-color:var(--amber)">✎ Éditer</button>
           </div>
         </div>
-        <div style="max-height:290px;overflow-y:auto">
+        <div style="max-height:310px;overflow-y:auto">
           <table class="chrono-table" id="chronoTable">
             <thead>
               <tr>
-                <th></th>
-                <th>Obs.</th>
-                <th>Paiement</th>
-                <th>Rappel anticipé</th>
-                <th>Barrière coupon</th>
-                <th>Statut</th>
-                <th>Coupon</th>
+                <th></th><th>Obs.</th><th>Paiement</th>
+                <th>Rappel anticipé</th><th>Barrière coupon</th>
+                <th>Statut</th><th>Coupon</th>
               </tr>
             </thead>
             <tbody id="chronoBody"></tbody>
           </table>
         </div>
       </section>
+
     </div>
 
-    <!-- Indicateurs de risque -->
+    <!-- Indicateurs -->
     <section class="section">
       <div class="section-header"><span>Indicateurs de risque &amp; rendement</span></div>
       <div class="stats-row" id="statsRow"></div>
@@ -175,14 +168,10 @@
 
   </main>
 
-  <!-- ═══════════════════════════════════════════════
-       FAB
-  ═══════════════════════════════════════════════ -->
+  <!-- FAB -->
   <button class="fab tooltip" data-tip="Ajouter un produit" onclick="openModal()">+</button>
 
-  <!-- ═══════════════════════════════════════════════
-       MODAL — Nouveau produit
-  ═══════════════════════════════════════════════ -->
+  <!-- ═══════════════════════════════ MODAL — Nouveau produit ═══════════ -->
   <div class="modal-overlay" id="modalOverlay">
     <div class="modal">
       <div class="modal-title">➕ Nouveau produit structuré</div>
@@ -235,26 +224,58 @@
     </div>
   </div>
 
-  <!-- ═══════════════════════════════════════════════
-       MODAL — Éditeur de sous-jacents
-  ═══════════════════════════════════════════════ -->
+  <!-- ═══════════════════════════════ MODAL — Éditeur sous-jacents ═════ -->
   <div class="modal-overlay" id="underEditorOverlay">
     <div class="modal modal-lg">
-
       <div class="modal-title">✎ Édition des sous-jacents</div>
       <div class="modal-subtitle" id="underEditorSubtitle">—</div>
-
-      <!-- Tabs: one per underlying -->
       <div class="under-editor-tabs" id="underEditorTabs"></div>
-
-      <!-- Panels: one per underlying -->
       <div id="underEditorPanels"></div>
-
       <div class="modal-actions">
         <div class="modal-actions-left">
           <button class="btn-danger" onclick="closeUnderEditor()">✕ Annuler</button>
         </div>
         <button class="btn-primary" onclick="saveUnderEditor()">💾 Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════ MODAL — Éditeur chronologie ══════ -->
+  <div class="modal-overlay" id="chronoEditorOverlay">
+    <div class="modal modal-xl">
+      <div class="modal-title">✎ Édition de la chronologie</div>
+      <div class="modal-subtitle" id="chronoEditorSubtitle">—</div>
+
+      <div style="overflow-x:auto;max-height:58vh;overflow-y:auto">
+        <table class="chrono-editor-table" id="chronoEditorTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Date obs. <span style="color:var(--teal-bright)">*</span></th>
+              <th>Date paiement</th>
+              <th>Rappel anticipé (%)</th>
+              <th>Barrière coupon</th>
+              <th>Statut</th>
+              <th>Coupon</th>
+              <th>Maturité</th>
+              <th style="color:var(--slate)">Prix observés par sous-jacent</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="chronoEditorBody"></tbody>
+        </table>
+      </div>
+
+      <button class="btn-add-row" onclick="chronoAddRow()">＋ Ajouter une date d'observation</button>
+
+      <div class="modal-actions" style="margin-top:16px">
+        <div class="modal-actions-left" style="display:flex;gap:8px;align-items:center">
+          <button class="btn-danger" onclick="closeChronoEditor()">✕ Annuler</button>
+          <span style="font-size:10px;color:var(--slate);font-family:'DM Mono',monospace">
+            Les prix observés sont liés aux dates d'obs.
+          </span>
+        </div>
+        <button class="btn-primary" onclick="saveChronoEditor()">💾 Enregistrer la chronologie</button>
       </div>
     </div>
   </div>
